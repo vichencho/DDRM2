@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Administración | {{ store_name }}{% endblock %}
+{% block content %}
+  <section class="form-card auth-card">
+    <p class="eyebrow">ACCESO RESTRINGIDO</p>
+    <h1>Administración</h1>
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <form action="/admin/login" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="username">Usuario</label>
+      <input id="username" name="username" autocomplete="username" required>
+      <label for="password">Contraseña</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button class="button button-primary button-wide" type="submit">Entrar</button>
+    </form>
+  </section>
+{% endblock %}

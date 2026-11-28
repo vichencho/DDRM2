@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ product.producto_producto }} | {{ store_name }}{% endblock %}
+{% block content %}
+  <nav class="breadcrumbs" aria-label="Ruta de navegación">
+    <a href="/">Catálogo</a><span aria-hidden="true">/</span><span>{{ product.producto_producto }}</span>
+  </nav>
+  {% include "product_detail_content.html" %}
+  <script src="/static/product.js?v=20261021-localized-currency" defer></script>
+{% endblock %}

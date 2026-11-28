@@ -1,0 +1,19 @@
+/.env*
+!/.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+*.py[cod]
+var/
+/10875.eps
+
+# Kiro AI - Ignorar datos de sesión local y caché
+.kiro/history/
+.kiro/logs/
+.kiro/state/
+.kiro/cache/
+.kiro/tmp/
+.kiro/*.log

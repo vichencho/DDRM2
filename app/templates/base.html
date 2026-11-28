@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>{% block title %}{{ store_name }}{% endblock %}</title>
+    <link rel="stylesheet" href="/static/style.css?v=20261022-image-storage">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="{{ store_name }} — inicio">
+        <img class="brand-logo" src="/static/logo-distribuidora-drm.jpeg" alt="">
+        <span class="brand-name">DISTRIBUIDORA <strong>DOS RUEDAS</strong></span>
+      </a>
+      <nav class="site-nav" aria-label="Navegación principal">
+        <a href="/">Catálogo</a>
+        <a class="cart-link" href="/cart">Carrito <span class="cart-count">{{ cart_count }}</span></a>
+      </nav>
+    </header>
+    <main class="page-shell">
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="site-footer">
+      <span>{{ store_name }}</span>
+      <span>Repuestos para seguir adelante.</span>
+    </footer>
+  </body>
+</html>

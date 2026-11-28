@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Panel | {{ store_name }}{% endblock %}
+{% block content %}
+  <section class="page-heading admin-heading">
+    <div><p class="eyebrow">PANEL DE TIENDA</p><h1>Administración</h1></div>
+    <form action="/admin/logout" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button button-outline" type="submit">Cerrar sesión</button></form>
+  </section>
+  <nav class="admin-nav" aria-label="Administración">
+    <a href="/admin/products">Productos</a><a href="/admin/categories">Categorías</a><a href="/admin/brands">Marcas</a><a href="/admin/orders">Pedidos</a><a href="/admin/exchange-rate">Tasa USD/VES</a>
+  </nav>
+  <section class="dashboard-grid">
+    <a class="dashboard-card" href="/admin/products"><span>Productos publicados</span><strong>{{ counts.products }}</strong></a>
+    <a class="dashboard-card" href="/admin/orders"><span>Pedidos por revisar</span><strong>{{ counts.pending_orders }}</strong></a>
+    <a class="dashboard-card" href="/admin/categories"><span>Categorías</span><strong>{{ counts.categories }}</strong></a>
+    <a class="dashboard-card" href="/admin/brands"><span>Marcas</span><strong>{{ counts.brands }}</strong></a>
+    <a class="dashboard-card" href="/admin/exchange-rate"><span>Tasa vigente (Bs/USD)</span><strong>{{ rate_format(ves_rate) }}</strong></a>
+  </section>
+{% endblock %}

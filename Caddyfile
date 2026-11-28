@@ -1,0 +1,15 @@
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	request_body {
+		max_size 6MB
+	}
+
+	handle_path /media/* {
+		reverse_proxy images:80
+	}
+
+	handle {
+		reverse_proxy app:8000
+	}
+}

@@ -1,0 +1,9 @@
+services:
+  app:
+    environment:
+      APP_ENV: development
+    volumes:
+      - ./tests:/app/tests:ro
+  caddy:
+    ports:
+      - "127.0.0.1:8080:80"

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Confirmar pedido | {{ store_name }}{% endblock %}
+{% block content %}
+  <section class="page-heading">
+    <p class="eyebrow">CASI LISTO</p>
+    <h1>Datos del pedido</h1>
+    <p>Al guardar el pedido, reservaremos las unidades hasta que la tienda lo cancele o complete.</p>
+  </section>
+  <div class="cart-layout">
+    <form class="form-card checkout-form" action="/orders" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="customer-name">Nombre</label>
+      <input id="customer-name" name="customer_name" maxlength="120" autocomplete="name" required>
+      <label for="customer-phone">Teléfono de contacto</label>
+      <input id="customer-phone" name="customer_phone" type="tel" maxlength="32" autocomplete="tel" required>
+      <fieldset>
+        <legend>Entrega</legend>
+        <label class="radio-line"><input type="radio" name="delivery_method" value="pickup" checked> Retiro en punto acordado</label>
+        <label class="radio-line"><input type="radio" name="delivery_method" value="shipping"> Envío a dirección</label>
+      </fieldset>
+      <label for="delivery-address">Dirección de envío <span class="field-hint">Solo si seleccionas envío</span></label>
+      <textarea id="delivery-address" name="delivery_address" maxlength="500" rows="3"></textarea>
+      <label for="customer-notes">Nota del pedido <span class="field-hint">Opcional</span></label>
+      <textarea id="customer-notes" name="customer_notes" maxlength="1000" rows="3"></textarea>
+      <button class="button button-primary button-wide" type="submit">Guardar pedido</button>
+    </form>
+    <aside class="order-summary">
+      <p class="eyebrow">RESUMEN</p>
+      {% for line in lines %}
+        <div class="summary-item"><span>{{ line.quantity }} × {{ line.product.producto_producto }}<small>Marca: {{ line.brand.marca_marca }}</small></span><strong>${{ money(line.total) }} / Bs. {{ bolivars(line.total, ves_rate) }}</strong></div>
+      {% endfor %}
+      <div class="summary-total"><span>Total</span><strong>${{ money(total) }} / Bs. {{ bolivars(total, ves_rate) }}</strong></div>
+      <p>Tasa aplicada al crear el pedido: {{ rate_format(ves_rate) }} Bs/USD.</p>
+      <p>No se realizará ningún cobro en línea en esta etapa.</p>
+    </aside>
+  </div>
+{% endblock %}

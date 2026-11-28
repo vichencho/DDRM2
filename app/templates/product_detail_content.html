@@ -1,0 +1,57 @@
+<section class="product-detail">
+  <div class="detail-visual">
+    {% if product_image_url(product) %}
+      <img src="{{ product_image_url(product) }}" alt="{{ product.producto_producto }}">
+    {% else %}
+      <span class="product-placeholder product-placeholder-large" aria-hidden="true">DRM</span>
+    {% endif %}
+  </div>
+  <div class="detail-copy">
+    <div class="product-categories">
+      {% for category in product.categories %}<span>{{ category.categoria_categoria }}</span>{% endfor %}
+    </div>
+    <p class="eyebrow">DISPONIBLE PARA PEDIDO</p>
+    <h1 id="product-detail-title">{{ product.producto_producto }}</h1>
+    {% set main_variant = brand_options[0] if brand_options else none %}
+    {% if main_variant %}
+      <label for="brand-id">Marca</label>
+      <select id="brand-id" name="brand_id" form="add-to-cart-form" required>
+        {% for option in brand_options %}
+          <option value="{{ option.marca_id }}"
+                  data-retail="{{ money(option.proma_precio_unitario) }}"
+                  data-retail-ves="{{ bolivars(option.proma_precio_unitario, ves_rate) }}"
+                  data-wholesale="{{ money(option.proma_precio_mayor) if option.proma_precio_mayor is not none else '' }}"
+                  data-wholesale-ves="{{ bolivars(option.proma_precio_mayor, ves_rate) if option.proma_precio_mayor is not none else '' }}"
+                  data-minimum="{{ option.proma_cantidad_min_mayor or '' }}"
+                  data-stock="{{ option.proma_existencia }}"
+                  data-brand="{{ option.brand.marca_marca }}"
+                  {% if option == main_variant %}selected{% endif %}>
+            {{ option.brand.marca_marca }} · ${{ money(option.proma_precio_unitario) }} / Bs. {{ bolivars(option.proma_precio_unitario, ves_rate) }}
+          </option>
+        {% endfor %}
+      </select>
+      <p class="detail-price" id="detail-retail-price"><span id="detail-retail-usd">${{ money(main_variant.proma_precio_unitario) }}</span> <small id="detail-retail-ves">Bs. {{ bolivars(main_variant.proma_precio_unitario, ves_rate) }} al detal</small></p>
+      <div class="wholesale-panel" id="wholesale-panel" {% if main_variant.proma_precio_mayor is none %}hidden{% endif %}>
+        <span class="wholesale-label">PRECIO POR CANTIDAD</span>
+        <strong><span id="detail-wholesale-price">{% if main_variant.proma_precio_mayor is not none %}${{ money(main_variant.proma_precio_mayor) }}{% endif %}</span> / <span id="detail-wholesale-ves">{% if main_variant.proma_precio_mayor is not none %}Bs. {{ bolivars(main_variant.proma_precio_mayor, ves_rate) }}{% endif %}</span></strong>
+        <span id="detail-wholesale-minimum">{% if main_variant.proma_cantidad_min_mayor %}por unidad desde {{ main_variant.proma_cantidad_min_mayor }} unidades{% endif %}</span>
+      </div>
+    {% endif %}
+    {% if product.producto_descripcion %}<p class="detail-description">{{ product.producto_descripcion }}</p>{% endif %}
+    <p class="stock-note" id="detail-stock-note">{% if main_variant and main_variant.proma_existencia > 0 %}{{ main_variant.proma_existencia }} unidades disponibles de {{ main_variant.brand.marca_marca }}{% else %}Agotado por ahora{% endif %}</p>
+    {% if brand_options %}
+      <form class="add-to-cart-form" id="add-to-cart-form" action="/cart/items/{{ product.producto_slug }}" method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="quantity">Cantidad</label>
+        <div class="catalog-quantity-control quantity-stepper">
+          <button type="button" data-quantity-decrement aria-label="Disminuir cantidad" disabled>−</button>
+          <input id="quantity" name="quantity" type="number" min="1" max="{{ [main_variant.proma_existencia, 99]|min }}" value="{{ 1 if main_variant.proma_existencia else 0 }}" required>
+          <button type="button" data-quantity-increment aria-label="Aumentar cantidad" {% if main_variant.proma_existencia < 2 %}disabled{% endif %}>+</button>
+        </div>
+        <button class="catalog-add-button" id="add-to-cart-button" type="submit" {% if main_variant.proma_existencia < 1 %}disabled{% endif %}><span class="catalog-add-icon" aria-hidden="true">+</span><span data-add-label>Añadir al carrito</span></button>
+      </form>
+    {% else %}
+      <p class="form-error">Este producto no tiene marcas configuradas para la venta.</p>
+    {% endif %}
+  </div>
+</section>

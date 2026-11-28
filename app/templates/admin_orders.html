@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Pedidos | {{ store_name }}{% endblock %}
+{% block content %}
+  <section class="page-heading admin-heading">
+    <div><p class="eyebrow">VENTAS</p><h1>Pedidos</h1></div>
+    <a class="button button-outline" href="/admin">Volver al panel</a>
+  </section>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Referencia</th><th>Cliente</th><th>Fecha</th><th>Total</th><th>Estado</th><th></th></tr></thead>
+      <tbody>
+        {% for order in orders %}
+          <tr>
+            <td><strong>{{ order.orden_reference }}</strong></td>
+            <td>{{ order.orden_customer_name }}<small>{{ order.orden_customer_phone }}</small></td>
+            <td>{{ order.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</td>
+            <td>${{ money(order.orden_total) }}<small>Bs. {{ bolivars(order.orden_total, order.orden_exchange_rate) }} · tasa {{ rate_format(order.orden_exchange_rate) }} Bs/USD</small></td>
+            <td><span class="status-pill status-{{ order.orden_status }}">{{ order.orden_status|capitalize }}</span></td>
+            <td><a class="text-link" href="/admin/orders/{{ order.orden_id }}">Ver</a></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6">Todavía no hay pedidos.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

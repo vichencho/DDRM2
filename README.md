@@ -1,0 +1,129 @@
+# DISTRIBUIDORA DRM
+
+Catálogo y pedidos para ventas al detal y al mayor. El proyecto usa FastAPI,
+plantillas Jinja, SQLAlchemy y PostgreSQL. La interfaz y los datos de ejemplo
+son originales; no incorpora recursos ni contenido del sitio analizado.
+
+## Desarrollo local
+
+Requisitos: Docker Engine con Compose v2.
+
+1. Genera un `.env` local con secretos aleatorios:
+
+   ```sh
+   ./scripts/init-local.sh
+   ```
+
+2. Arranca los servicios:
+
+   ```sh
+   docker compose -f compose.yaml -f compose.dev.yaml up --build
+   ```
+
+3. Abre <http://localhost:8080>. PostgreSQL y la aplicación no se publican
+   fuera de la interfaz local.
+4. Crea el primer usuario administrador:
+
+   ```sh
+   docker compose exec app python -m app.cli create-admin
+   ```
+
+   La contraseña se pide interactivamente y se almacena con Argon2.
+
+Los datos de prueba son genéricos y se agregan sin duplicarlos:
+
+```sh
+docker compose exec app python -m app.cli seed-demo
+```
+
+Para agregar 100 productos sintéticos de repuestos y accesorios al catálogo
+local de pruebas (el comando es idempotente y no funciona en producción):
+
+```sh
+docker compose exec app python -m app.cli seed-test-products
+```
+
+Las migraciones iniciales se aplican al arrancar la aplicación. Para detener el entorno:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml down
+```
+
+Los datos de PostgreSQL permanecen en un volumen Docker. Para eliminarlos se
+requiere una acción explícita: `docker compose down --volumes`.
+
+## Imágenes de productos
+
+Desde la administración de productos puedes cargar imágenes JPG, PNG o WebP
+de hasta 5 MB. El backend valida el contenido real, elimina metadatos,
+redimensiona y convierte cada archivo a WebP con un nombre aleatorio. El
+catálogo entrega esas imágenes desde `/media/` mediante un contenedor Nginx
+separado, de solo lectura y sin puerto público. Caddy enruta las imágenes bajo
+el mismo dominio HTTPS; las cargas pasan por FastAPI y están limitadas a 6 MB
+en el proxy.
+
+Las imágenes se guardan en el volumen Docker `product_images`, independiente
+del contenedor y de PostgreSQL. El servicio `media-init` configura los permisos
+de escritura del volumen para el usuario no privilegiado de FastAPI; Nginx lo
+monta en solo lectura. Haz copias de seguridad de ese volumen junto con la base
+de datos; restaurar solo PostgreSQL no recupera los archivos. Las URLs HTTPS
+externas ya registradas continúan siendo compatibles. Una imagen cargada
+localmente reemplaza la URL externa y puede cambiarse o quitarse desde la
+edición del producto.
+
+## Precios y pedidos
+
+Cada producto puede asociarse a varias marcas, cada una con su propio precio al
+detal, regla mayorista y existencia. El catálogo muestra una sola tarjeta por
+producto y toma el precio principal de la marca con menor prioridad configurada;
+en el detalle se elige la marca deseada. El servidor vuelve a calcular precios e
+inventario por marca al confirmar el pedido; no confía en importes enviados por
+el navegador. Las unidades se descuentan del inventario de esa marca al crear
+un pedido pendiente y se devuelven al cancelarlo desde administración; no hay
+una caducidad automática de reservas. Los precios e inventarios existentes se
+migran a la marca «General».
+
+El checkout registra el pedido y ofrece una opción de contacto por WhatsApp
+cuando se configura `WHATSAPP_PHONE`. Aún no se procesan pagos en línea.
+
+Los precios se almacenan en USD. El catálogo, el detalle, el carrito, el checkout
+y los comprobantes muestran también su equivalente en bolívares (VES), calculado
+con una tasa manual administrada en `/admin/exchange-rate`. La tasa inicial es
+`884.000000` Bs/USD; el administrador puede actualizarla. Cada pedido conserva
+la tasa vigente al momento de registrarse para que los importes históricos no
+cambien. Los importes se presentan con punto para miles, coma para decimales y
+el símbolo de moneda antes de la cifra (por ejemplo, `$1.234,56` y
+`Bs. 1.091.351,04`).
+
+La búsqueda del catálogo comienza a partir del tercer carácter, ignora
+partículas frecuentes como «de», «para» y «con», no distingue vocales
+acentuadas y trata guiones, barras, asteriscos y espacios como separadores
+intercambiables.
+
+## Producción
+
+El despliegue de producción usa Caddy como proxy inverso y gestor automático de
+certificados ACME/Let's Encrypt. Requiere un dominio configurado en DNS, acceso
+entrante a TCP 80/443 y valores propios para los secretos. Parte del `.env`
+generado en desarrollo: configura `SITE_DOMAIN` con tu dominio real y cambia
+`APP_ENV` a `production` antes de desplegar. No uses el dominio de ejemplo ni
+los secretos de desarrollo:
+
+```sh
+docker compose -f compose.yaml -f compose.production.yaml up --build -d
+```
+
+No se aplican cambios de SSH, firewall ni Fail2ban automáticamente. En
+AlmaLinux esos pasos deben prepararse para el servidor concreto y revisarse
+antes de ejecutarlos; los cambios de acceso remoto requieren una sesión de
+recuperación disponible.
+
+## Validación
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml config --quiet
+docker compose -f compose.yaml -f compose.dev.yaml exec app python -m pytest -q -p no:cacheprovider
+```
+
+El segundo comando de validación ejecuta las pruebas en el contenedor de
+desarrollo, que incluye las dependencias declaradas en `requirements.txt`.

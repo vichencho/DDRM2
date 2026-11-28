@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Pedido {{ order.orden_reference }} | {{ store_name }}{% endblock %}
+{% block content %}
+  <section class="order-confirmation">
+    <span class="confirmation-mark" aria-hidden="true">✓</span>
+    <p class="eyebrow">PEDIDO REGISTRADO</p>
+    <h1>Gracias, {{ order.orden_customer_name }}.</h1>
+    <p>Tu referencia es <strong>{{ order.orden_reference }}</strong>. Guarda esta página para consultar el estado.</p>
+    <span class="status-pill status-{{ order.orden_status }}">{{ order.orden_status|replace("_", " ")|capitalize }}</span>
+  </section>
+  <section class="order-summary order-summary-wide">
+    <h2>Detalle</h2>
+    {% for item in order.items %}
+      <div class="summary-item">
+        <span>{{ item.quantity }} × {{ item.product_name }}<small>Marca: {{ item.brand_name or "—" }}</small></span>
+        <strong>${{ money(item.unit_price * item.quantity) }} / Bs. {{ bolivars(item.unit_price * item.quantity, order.orden_exchange_rate) }}</strong>
+      </div>
+    {% endfor %}
+    <div class="summary-total"><span>Total</span><strong>${{ money(order.orden_total) }} / Bs. {{ bolivars(order.orden_total, order.orden_exchange_rate) }}</strong></div>
+    <p>Tasa aplicada: {{ rate_format(order.orden_exchange_rate) }} Bs/USD</p>
+    <p>Entrega: {% if order.orden_delivery_method == "pickup" %}retiro{% else %}envío{% endif %}</p>
+    {% if whatsapp_url %}
+      <a class="button button-primary" href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>
+    {% else %}
+      <p>El contacto por WhatsApp se habilitará cuando la tienda configure su número.</p>
+    {% endif %}
+  </section>
+{% endblock %}

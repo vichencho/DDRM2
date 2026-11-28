@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | {{ store_name }}{% endblock %}
+{% block content %}
+  <div class="empty-state">
+    <span class="empty-icon" aria-hidden="true">?</span>
+    <h1>{{ title }}</h1>
+    <p>Revisa el enlace o vuelve al catálogo.</p>
+    <a class="button button-primary" href="/">Ir al catálogo</a>
+  </div>
+{% endblock %}

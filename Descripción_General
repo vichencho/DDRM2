@@ -1,0 +1,84 @@
+## **Descripción General**
+
+**DDRM (Distribuidora DRM)** es una aplicación web completa para gestión de catálogo de productos y pedidos, diseñada tanto para ventas al detal como al mayor. Se trata de un sistema de comercio electrónico B2B que permite a los clientes navegar por un catálogo de productos, agregar artículos al carrito, y realizar pedidos que pueden ser gestionados por administradores.
+
+## **Arquitectura Tecnológica**
+
+### **Backend (API y lógica de negocio)**
+- **Framework**: FastAPI (moderno, asíncrono, para APIs rápidas)
+- **Lenguaje**: Python 3.x
+- **Base de datos**: PostgreSQL con SQLAlchemy ORM
+- **Autenticación**: Sesiones con cookies seguras y hashing Argon2 para contraseñas
+- **Migraciones**: Alembic para gestión de esquema de base de datos
+
+### **Frontend**
+- **Plantillas**: Jinja2 para renderizado en servidor
+- **CSS/JS**: Archivos estáticos en `app/static/` (CSS personalizado y JavaScript)
+- **Interfaz**: HTML5 con diseño responsive
+
+### **Almacenamiento de imágenes**
+- Procesamiento con Pillow (Python Imaging Library)
+- Conversión automática a WebP
+- Almacenamiento en volumen Docker separado
+- Servicio Nginx dedicado para servir imágenes
+
+### **Infraestructura y despliegue**
+- **Orquestación**: Docker Compose (multi-servicio)
+- **Reverse proxy**: Caddy (con auto-certificados Let's Encrypt en producción)
+- **Base de datos**: PostgreSQL en contenedor
+- **Volúmenes**: Separados para datos DB, imágenes y configuración Caddy
+
+### **Características Principales del Sistema**
+
+1. **Gestión de productos con múltiples marcas**
+   - Cada producto puede tener múltiples opciones de marca
+   - Cada marca tiene su propio precio al detal, precio mayorista, inventario
+   - Cálculo automático de precios según cantidad
+
+2. **Sistema de carrito y checkout**
+   - Carrito mantenido en sesión
+   - Validación de inventario en tiempo real
+   - Sistema de pedidos con seguimiento único
+
+3. **Panel de administración completo**
+   - CRUD de productos, categorías, marcas
+   - Gestión de tasas de cambio (USD ↔ VES)
+   - Administración de pedidos (estados: pending, confirmed, fulfilled, cancelled)
+
+4. **Internacionalización monetaria**
+   - Precios almacenados en USD
+   - Conversión automática a bolívares (VES) usando tasa configurable
+   - Formateo regional (punto para miles, coma para decimales)
+
+5. **Búsqueda inteligente**
+   - Ignora palabras comunes (stop words)
+   - Normalización de acentos y caracteres especiales
+   - Búsqueda a partir del tercer carácter
+
+## **Estructura de la Base de Datos**
+El modelo incluye:
+- **Productos** (`drr_tproducto`) con múltiples marcas
+- **Categorías** (`drr_tcategoria`) para organización
+- **Marcas** (`drr_tmarca`) con relación muchos-a-muchos a productos
+- **Pedidos** (`drr_torden`) con ítems detallados
+- **Tasas de cambio** (`drr_ttasa_cambio`) para conversión monetaria
+- **Usuarios administradores** (`drr_tadmin_users`)
+
+## **Entornos de despliegue**
+- **Desarrollo**: Local con Docker, acceso en `localhost:8080`
+- **Producción**: Configuración con Caddy, SSL automático, optimizaciones
+
+## **Características de seguridad**
+- Headers de seguridad configurados (CSP, HSTS, etc.)
+- Validación CSRF en formularios
+- Hasheo de contraseñas con Argon2
+- Sesiones seguras con cookies HTTP-only
+- Filtrado y saneamiento de imágenes subidas
+
+## **Workflow de desarrollo**
+- Scripts de inicialización para entorno local
+- Sistema de migraciones automáticas
+- Pruebas unitarias en `tests/`
+- CI/CD implícito con Docker
+
+El proyecto sigue buenas prácticas de desarrollo moderno, con separación clara de responsabilidades, configuración por entorno, y enfoque en seguridad y escalabilidad. Es un ejemplo robusto de aplicación web completa con Python, ideal para negocios de distribución con necesidades de gestión de inventario y múltiples marcas.

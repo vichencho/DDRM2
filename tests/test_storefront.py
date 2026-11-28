@@ -1,0 +1,916 @@
+from io import BytesIO
+from decimal import Decimal
+from urllib.parse import urlparse
+
+from PIL import Image
+from sqlalchemy import select
+
+from app.main import bolivars, money, rate_format
+from app.models import Brand, ExchangeRate, Order, OrderItem, Product, ProductBrand
+from tests.conftest import csrf_from
+
+
+def test_catalog_search_and_category_filter(store):
+    client, _ = store
+
+    short_query = client.get("/?q=zz")
+    assert short_query.status_code == 200
+    assert "filtro de muestra" in short_query.text.lower()
+
+    response = client.get("/?q=Filtro&category=mantenimiento")
+
+    assert response.status_code == 200
+    assert "Filtro de muestra" in response.text
+    assert "DISTRIBUIDORA DRM" in response.text
+    assert 'class="brand-logo" src="/static/logo-distribuidora-drm.jpeg"' in response.text
+    assert 'class="hero-logo" src="/static/logo-distribuidora-drm.jpeg"' in response.text
+    assert "Para tu moto, negocio o taller:<br>Todo aquí" in response.text
+    assert "Content-Security-Policy" in response.headers
+
+
+def test_currency_format_uses_venezuelan_separators_and_prefixes():
+    amount = Decimal("1234.56")
+    assert money(amount) == "1.234,56"
+    assert bolivars(amount, Decimal("884.000000")) == "1.091.351,04"
+    assert rate_format(Decimal("1234.123456")) == "1.234,123456"
+
+
+def test_admin_can_upload_replace_and_remove_product_image(store, tmp_path):
+    client, sessions = store
+    denied = client.post("/admin/products", data={}, follow_redirects=False)
+    assert denied.status_code == 303
+    assert denied.headers["location"] == "/admin/login"
+
+    login_page = client.get("/admin/login")
+    login = client.post(
+        "/admin/login",
+        data={
+            "csrf": csrf_from(login_page.text),
+            "username": "store-admin",
+            "password": "test-password-with-14-chars",
+        },
+        follow_redirects=False,
+    )
+    assert login.status_code == 303
+
+    image_buffer = BytesIO()
+    Image.new("RGB", (40, 30), (20, 60, 120)).save(image_buffer, format="PNG")
+    image_content = image_buffer.getvalue()
+    products_page = client.get("/admin/products")
+    form_data = {
+        "csrf": csrf_from(products_page.text),
+        "name": "Producto con imagen",
+        "description": "Prueba de imagen administrada",
+        "category_id": "",
+        "image_url": "",
+        "marca_id": ["1"],
+        "retail_price_1": "8.00",
+        "stock_1": "20",
+        "wholesale_price_1": "",
+        "wholesale_min_quantity_1": "",
+    }
+    invalid_upload = client.post(
+        "/admin/products",
+        data=form_data,
+        files={"image_file": ("script.svg", b"<svg>not an image</svg>", "image/svg+xml")},
+    )
+    assert invalid_upload.status_code == 422
+    assert "no es una imagen válida" in invalid_upload.text
+
+    created = client.post(
+        "/admin/products",
+        data=form_data,
+        files={"image_file": ("product.png", image_content, "image/png")},
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(
+                Product.producto_slug == "producto-con-imagen"
+            )
+        )
+        assert product is not None
+        assert product.producto_imagen_url is None
+        first_key = product.producto_imagen_key
+        product_id = product.producto_id
+    assert first_key is not None and first_key.endswith(".webp")
+    first_image_path = tmp_path / "product-images" / first_key
+    assert first_image_path.exists()
+    with Image.open(first_image_path) as stored_image:
+        assert stored_image.format == "WEBP"
+        assert stored_image.size == (40, 30)
+    assert f'/media/{first_key}' in client.get("/").text
+    assert f'/media/{first_key}' in client.get("/products/producto-con-imagen").text
+
+    replacement_buffer = BytesIO()
+    Image.new("RGB", (24, 18), (160, 30, 40)).save(
+        replacement_buffer, format="JPEG"
+    )
+    edit_page = client.get(f"/admin/products/{product_id}/edit")
+    replaced = client.post(
+        f"/admin/products/{product_id}/edit",
+        data={
+            "csrf": csrf_from(edit_page.text),
+            "name": "Producto con imagen",
+            "description": "Prueba de imagen administrada",
+            "category_id": "",
+            "image_url": "",
+            "marca_id": ["1"],
+            "retail_price_1": "8.00",
+            "stock_1": "20",
+            "wholesale_price_1": "",
+            "wholesale_min_quantity_1": "",
+        },
+        files={
+            "image_file": (
+                "replacement.jpg",
+                replacement_buffer.getvalue(),
+                "image/jpeg",
+            )
+        },
+        follow_redirects=False,
+    )
+    assert replaced.status_code == 303
+    with sessions() as db:
+        product = db.get(Product, product_id)
+        assert product is not None
+        second_key = product.producto_imagen_key
+    assert second_key is not None and second_key != first_key
+    assert not first_image_path.exists()
+    assert (tmp_path / "product-images" / second_key).exists()
+
+    edit_page = client.get(f"/admin/products/{product_id}/edit")
+    removed = client.post(
+        f"/admin/products/{product_id}/edit",
+        data={
+            "csrf": csrf_from(edit_page.text),
+            "name": "Producto con imagen",
+            "description": "Prueba de imagen administrada",
+            "category_id": "",
+            "image_url": "",
+            "remove_image": "on",
+            "marca_id": ["1"],
+            "retail_price_1": "8.00",
+            "stock_1": "20",
+            "wholesale_price_1": "",
+            "wholesale_min_quantity_1": "",
+        },
+        follow_redirects=False,
+    )
+    assert removed.status_code == 303
+    with sessions() as db:
+        product = db.get(Product, product_id)
+        assert product is not None
+        assert product.producto_imagen_key is None
+        assert product.producto_imagen_url is None
+    assert not (tmp_path / "product-images" / second_key).exists()
+
+    edit_page = client.get(f"/admin/products/{product_id}/edit")
+    legacy_url = "https://images.example.test/product.jpg"
+    legacy_update = client.post(
+        f"/admin/products/{product_id}/edit",
+        data={
+            "csrf": csrf_from(edit_page.text),
+            "name": "Producto con imagen",
+            "description": "Prueba de imagen administrada",
+            "category_id": "",
+            "image_url": legacy_url,
+            "marca_id": ["1"],
+            "retail_price_1": "8.00",
+            "stock_1": "20",
+            "wholesale_price_1": "",
+            "wholesale_min_quantity_1": "",
+        },
+        follow_redirects=False,
+    )
+    assert legacy_update.status_code == 303
+    with sessions() as db:
+        product = db.get(Product, product_id)
+        assert product is not None
+        assert product.producto_imagen_key is None
+        assert product.producto_imagen_url == legacy_url
+    assert legacy_url in client.get("/").text
+
+
+def test_catalog_search_ignores_stopwords_accents_and_separators(store):
+    client, sessions = store
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "filtro-de-muestra")
+        )
+        assert product is not None
+        product.producto_producto = "FILTRO DE ACEITE/ALTA-PRESIÓN*CON SELLO"
+        product.producto_descripcion = "Repuesto de prueba"
+        db.commit()
+
+    for query in (
+        "filtro aceite alta-presion sello",
+        "filtro de aceite alta/presión con sello",
+        "filtro*aceite alta presión",
+    ):
+        response = client.get("/", params={"q": query})
+        assert response.status_code == 200
+        assert "FILTRO DE ACEITE/ALTA-PRESIÓN*CON SELLO" in response.text
+        assert "JUEGO DE HERRAMIENTAS COMPACTO" not in response.text
+
+    stopwords_only = client.get("/", params={"q": "de la por con"})
+    assert stopwords_only.status_code == 200
+    assert 'class="product-card"' in stopwords_only.text
+
+
+def test_catalog_search_matches_product_name_only(store):
+    client, sessions = store
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "filtro-de-muestra")
+        )
+        assert product is not None
+        product.producto_producto = "FILTRO ESPECIAL"
+        product.producto_descripcion = "Repuesto de prueba ver producto"
+        db.commit()
+
+    name_match = client.get("/", params={"q": "filtro especial"})
+    assert "FILTRO ESPECIAL" in name_match.text
+
+    description_only_match = client.get("/", params={"q": "ver producto"})
+    assert 'class="product-card"' not in description_only_match.text
+
+
+def test_catalog_shows_one_product_with_priority_brand_price_and_brand_stock(store):
+    client, sessions = store
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "filtro-de-muestra")
+        )
+        assert product is not None
+        general = db.scalar(select(Brand).where(Brand.marca_slug == "general"))
+        assert general is not None
+        general.marca_orden = 2
+        brand = Brand(
+            marca_marca="Marca prioritaria",
+            marca_slug="marca-prioritaria",
+            marca_orden=0,
+        )
+        product.brand_options.append(
+            ProductBrand(
+                brand=brand,
+                proma_precio_unitario=Decimal("5.25"),
+                proma_precio_mayor=Decimal("4.25"),
+                proma_cantidad_min_mayor=3,
+                proma_existencia=6,
+            )
+        )
+        db.commit()
+        brand_id = brand.marca_id
+
+    catalog = client.get("/")
+    assert catalog.text.count('class="product-card"') == 1
+    assert "$5,25" in catalog.text
+    assert "$5,25" in catalog.text
+    assert "Bs. 4.641,00" in catalog.text
+    assert "Marca prioritaria" in catalog.text
+    assert 'data-cart-add' in catalog.text
+    assert f'data-brand-id="{brand_id}"' in catalog.text
+
+    detail = client.get("/products/filtro-de-muestra")
+    assert "$5,25" in detail.text
+    modal_detail = client.get("/products/filtro-de-muestra/modal")
+    assert modal_detail.status_code == 200
+    assert "$5,25" in modal_detail.text
+    assert 'id="add-to-cart-form"' in modal_detail.text
+    assert 'id="quantity" name="quantity" type="number"' in modal_detail.text
+    assert 'class="catalog-add-button" id="add-to-cart-button"' in modal_detail.text
+    assert 'data-quantity-decrement' in modal_detail.text
+    assert 'data-quantity-increment' in modal_detail.text
+    added = client.post(
+        "/cart/items/filtro-de-muestra",
+        data={
+            "csrf": csrf_from(detail.text),
+            "brand_id": brand_id,
+            "quantity": 3,
+        },
+        follow_redirects=False,
+    )
+    assert added.status_code == 303
+    cart = client.get("/cart")
+    assert "Marca prioritaria" in cart.text
+    assert "$12,75" in cart.text
+    assert "Bs. 11.271,00" in cart.text
+    assert 'data-cart-quantity-form' in cart.text
+    assert 'data-quantity-decrement' in cart.text
+    assert 'data-quantity-increment' in cart.text
+
+
+def test_catalog_floating_cart_shows_session_quantity_and_add_json_updates_it(store):
+    client, _ = store
+    empty_catalog = client.get("/")
+    assert 'class="floating-cart"' in empty_catalog.text
+    assert 'class="floating-cart" href="/cart" hidden' in empty_catalog.text
+
+    product_detail = client.get("/products/filtro-de-muestra")
+    added = client.post(
+        "/cart/items/filtro-de-muestra",
+        data={
+            "csrf": csrf_from(product_detail.text),
+            "brand_id": 1,
+            "quantity": 2,
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert added.status_code == 200
+    assert added.json() == {"cart_count": 2, "product_quantity": 2}
+
+    catalog = client.get("/")
+    assert 'class="floating-cart" href="/cart" ' in catalog.text
+    assert "Ver Carrito (<span class=\"floating-cart-count\"" in catalog.text
+    assert "2</span>)" in catalog.text
+    assert 'data-quantity="2"' in catalog.text
+    assert 'data-cart-quantity' in catalog.text
+
+    updated = client.post(
+        "/cart/items/filtro-de-muestra/update",
+        data={
+            "csrf": csrf_from(product_detail.text),
+            "brand_id": 1,
+            "quantity": 4,
+        },
+        headers={"Accept": "application/json"},
+    )
+    assert updated.status_code == 200
+    assert updated.json() == {
+        "cart_count": 4,
+        "product_quantity": 4,
+        "unit_price_usd": "8,50",
+        "unit_price_ves": "7.514,00",
+        "line_total_usd": "34,00",
+        "line_total_ves": "30.056,00",
+        "cart_total_usd": "34,00",
+        "cart_total_ves": "30.056,00",
+        "wholesale_applied": False,
+    }
+
+    refreshed_catalog = client.get("/")
+    assert 'data-quantity="4"' in refreshed_catalog.text
+    assert 'value="4"' in refreshed_catalog.text
+
+    removed = client.post(
+        "/cart/items/filtro-de-muestra/remove",
+        data={"csrf": csrf_from(product_detail.text), "brand_id": 1},
+        headers={"Accept": "application/json"},
+    )
+    assert removed.status_code == 200
+    assert removed.json() == {"cart_count": 0, "product_quantity": 0}
+    empty_catalog = client.get("/")
+    assert 'data-quantity="0"' in empty_catalog.text
+    assert 'class="catalog-quantity-control" data-cart-stepper hidden' in empty_catalog.text
+
+
+def test_cart_can_be_cleared_with_csrf_protection(store):
+    client, _ = store
+    product_detail = client.get("/products/filtro-de-muestra")
+    client.post(
+        "/cart/items/filtro-de-muestra",
+        data={
+            "csrf": csrf_from(product_detail.text),
+            "brand_id": 1,
+            "quantity": 2,
+        },
+    )
+
+    cart_page = client.get("/cart")
+    assert "filtro de muestra" in cart_page.text.lower()
+    assert 'action="/cart/clear"' in cart_page.text
+    denied = client.post("/cart/clear", data={"csrf": "invalid"})
+    assert denied.status_code == 403
+
+    cleared = client.post(
+        "/cart/clear",
+        data={"csrf": csrf_from(cart_page.text)},
+        follow_redirects=False,
+    )
+    assert cleared.status_code == 303
+    assert cleared.headers["location"] == "/cart"
+    empty_cart = client.get("/cart")
+    assert "Tu carrito está vacío" in empty_cart.text
+    assert 'class="cart-count">0</span>' in empty_cart.text
+
+
+def test_existing_session_cart_migrates_to_the_general_brand(store):
+    from app.main import normalize_cart
+
+    _, sessions = store
+    with sessions() as db:
+        assert normalize_cart(db, {"filtro-de-muestra": 2}) == {
+            "filtro-de-muestra:1": 2
+        }
+
+
+def test_order_reserves_and_restores_inventory_per_brand(store):
+    client, sessions = store
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "filtro-de-muestra")
+        )
+        assert product is not None
+        brand = Brand(
+            marca_marca="Otra marca",
+            marca_slug="otra-marca",
+            marca_orden=1,
+        )
+        product.brand_options.append(
+            ProductBrand(
+                brand=brand,
+                proma_precio_unitario=Decimal("5.00"),
+                proma_existencia=10,
+            )
+        )
+        db.commit()
+        other_brand_id = brand.marca_id
+
+    token = csrf_from(client.get("/products/filtro-de-muestra").text)
+    client.post(
+        "/cart/items/filtro-de-muestra",
+        data={"csrf": token, "quantity": 2, "brand_id": 1},
+    )
+    client.post(
+        "/cart/items/filtro-de-muestra",
+        data={"csrf": token, "quantity": 3, "brand_id": other_brand_id},
+    )
+    checkout = client.get("/checkout")
+    created = client.post(
+        "/orders",
+        data={
+            "csrf": csrf_from(checkout.text),
+            "customer_name": "Cliente",
+            "customer_phone": "+584120000001",
+            "delivery_method": "pickup",
+            "delivery_address": "",
+            "customer_notes": "",
+        },
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+    with sessions() as db:
+        variants = {
+            item.marca_id: item.proma_existencia
+            for item in db.scalars(select(ProductBrand)).all()
+        }
+        order = db.scalar(select(Order))
+        assert variants[1] == 38
+        assert variants[other_brand_id] == 7
+        assert order is not None
+        assert order.orden_exchange_rate == Decimal("884.000000")
+        assert {item.brand_name for item in order.items} == {"General", "Otra marca"}
+        order_url = created.headers["location"]
+
+    with sessions() as db:
+        rate = db.get(ExchangeRate, 1)
+        assert rate is not None
+        rate.tasa_usd_ves = Decimal("900.000000")
+        db.commit()
+    tracked_order = client.get(order_url)
+    assert "$32,00" in tracked_order.text
+    assert "Bs. 28.288,00" in tracked_order.text
+    assert "884,000000 Bs/USD" in tracked_order.text
+
+    token = csrf_from(client.get("/admin/login").text)
+    login = client.post(
+        "/admin/login",
+        data={
+            "csrf": token,
+            "username": "store-admin",
+            "password": "test-password-with-14-chars",
+        },
+        follow_redirects=False,
+    )
+    assert login.status_code == 303
+    order_detail = client.get(f"/admin/orders/{order.orden_id}")
+    cancelled = client.post(
+        f"/admin/orders/{order.orden_id}/status",
+        data={"csrf": csrf_from(order_detail.text), "new_status": "cancelled"},
+        follow_redirects=False,
+    )
+    assert cancelled.status_code == 303
+    with sessions() as db:
+        variants = {
+            item.marca_id: item.proma_existencia
+            for item in db.scalars(select(ProductBrand)).all()
+        }
+        assert variants[1] == 40
+        assert variants[other_brand_id] == 10
+
+
+def test_admin_can_manage_brands_and_cannot_delete_assigned_brand(store):
+    client, sessions = store
+    login_page = client.get("/admin/login")
+    login = client.post(
+        "/admin/login",
+        data={
+            "csrf": csrf_from(login_page.text),
+            "username": "store-admin",
+            "password": "test-password-with-14-chars",
+        },
+        follow_redirects=False,
+    )
+    assert login.status_code == 303
+
+    page = client.get("/admin/brands")
+    created = client.post(
+        "/admin/brands",
+        data={"csrf": csrf_from(page.text), "name": "Marca nueva", "order": 2},
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+    with sessions() as db:
+        brand = db.scalar(select(Brand).where(Brand.marca_slug == "marca-nueva"))
+        assert brand is not None
+        assert brand.marca_marca == "MARCA NUEVA"
+        brand_id = brand.marca_id
+
+    page = client.get("/admin/brands")
+    edited = client.post(
+        f"/admin/brands/{brand_id}/edit",
+        data={
+            "csrf": csrf_from(page.text),
+            "name": "Marca editada",
+            "order": 1,
+        },
+        follow_redirects=False,
+    )
+    assert edited.status_code == 303
+    with sessions() as db:
+        brand = db.get(Brand, brand_id)
+        assert brand is not None
+        assert brand.marca_marca == "MARCA EDITADA"
+    products_page = client.get("/admin/products")
+    created_product = client.post(
+        "/admin/products",
+        data={
+            "csrf": csrf_from(products_page.text),
+            "name": "Producto con marcas",
+            "description": "Descripción",
+            "category_id": "",
+            "image_url": "",
+            "marca_id": ["1", str(brand_id)],
+            "retail_price_1": "8.00",
+            "stock_1": "20",
+            "wholesale_price_1": "",
+            "wholesale_min_quantity_1": "",
+            f"retail_price_{brand_id}": "6.00",
+            f"stock_{brand_id}": "7",
+            f"wholesale_price_{brand_id}": "5.00",
+            f"wholesale_min_quantity_{brand_id}": "4",
+        },
+        follow_redirects=False,
+    )
+    assert created_product.status_code == 303
+    duplicate_product = client.post(
+        "/admin/products",
+        data={
+            "csrf": csrf_from(products_page.text),
+            "name": "  producto CON marcas ",
+            "description": "Mismo nombre, aunque cambie la marca o categoría",
+            "category_id": "1",
+            "image_url": "",
+            "marca_id": ["1"],
+            "retail_price_1": "8.00",
+            "stock_1": "1",
+            "wholesale_price_1": "",
+            "wholesale_min_quantity_1": "",
+        },
+        follow_redirects=False,
+    )
+    assert duplicate_product.status_code == 422
+    assert "Ya existe un producto con ese nombre." in duplicate_product.text
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "producto-con-marcas")
+        )
+        assert product is not None
+        assert product.producto_producto == "PRODUCTO CON MARCAS"
+        assert {option.marca_id for option in product.brand_options} == {1, brand_id}
+        option_by_brand = {
+            option.marca_id: option for option in product.brand_options
+        }
+        assert option_by_brand[brand_id].proma_precio_mayor == Decimal("5.00")
+        assert option_by_brand[brand_id].proma_existencia == 7
+        existing_product_id = product.producto_id
+    edit_page = client.get(f"/admin/products/{existing_product_id}/edit")
+    duplicate_edit = client.post(
+        f"/admin/products/{existing_product_id}/edit",
+        data={
+            "csrf": csrf_from(edit_page.text),
+            "name": "Filtro de muestra",
+            "description": "Descripción",
+            "category_id": "",
+            "image_url": "",
+            "marca_id": ["1"],
+            "retail_price_1": "8.00",
+            "stock_1": "20",
+            "wholesale_price_1": "",
+            "wholesale_min_quantity_1": "",
+        },
+        follow_redirects=False,
+    )
+    assert duplicate_edit.status_code == 422
+    assert "Ya existe un producto con ese nombre." in duplicate_edit.text
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "filtro-de-muestra")
+        )
+        brand = db.get(Brand, brand_id)
+        assert product is not None and brand is not None
+        product.brand_options.append(
+            ProductBrand(
+                brand=brand,
+                proma_precio_unitario=Decimal("6.00"),
+                proma_existencia=5,
+            )
+        )
+        db.commit()
+
+    page = client.get("/admin/brands")
+    denied = client.post(
+        f"/admin/brands/{brand_id}/delete",
+        data={"csrf": csrf_from(page.text)},
+        follow_redirects=False,
+    )
+    assert denied.status_code == 409
+
+
+def test_cart_uses_server_side_wholesale_pricing_and_requires_csrf(store):
+    client, _ = store
+    response = client.get("/products/filtro-de-muestra")
+    token = csrf_from(response.text)
+
+    denied = client.post(
+        "/cart/items/filtro-de-muestra",
+        data={"csrf": "invalid", "quantity": 6, "brand_id": 1},
+    )
+    assert denied.status_code == 403
+
+    added = client.post(
+        "/cart/items/filtro-de-muestra",
+        data={"csrf": token, "quantity": 6, "brand_id": 1},
+        follow_redirects=False,
+    )
+    assert added.status_code == 303
+
+    cart = client.get("/cart")
+    assert "$43,50" in cart.text
+    assert "Precio por cantidad aplicado" in cart.text
+
+
+def test_order_snapshots_wholesale_price_and_reserves_stock(store):
+    client, sessions = store
+    token = csrf_from(client.get("/products/filtro-de-muestra").text)
+    client.post(
+        "/cart/items/filtro-de-muestra",
+        data={"csrf": token, "quantity": 6, "brand_id": 1},
+    )
+    checkout = client.get("/checkout")
+    token = csrf_from(checkout.text)
+
+    created = client.post(
+        "/orders",
+        data={
+            "csrf": token,
+            "customer_name": "Cliente de prueba",
+            "customer_phone": "+584120000001",
+            "delivery_method": "pickup",
+            "delivery_address": "",
+            "customer_notes": "",
+        },
+        follow_redirects=False,
+    )
+
+    assert created.status_code == 303
+    token_path = urlparse(created.headers["location"]).path
+    tracking = client.get(token_path)
+    assert tracking.status_code == 200
+    assert "DRM-" in tracking.text
+    assert "Consultar por WhatsApp" in tracking.text
+    assert tracking.headers["Cache-Control"] == "no-store"
+    with sessions() as db:
+        order = db.scalar(select(Order))
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "filtro-de-muestra")
+        )
+        option = db.scalar(select(ProductBrand))
+        assert order is not None
+        assert order.orden_total == Decimal("43.50")
+        assert order.items[0].unit_price == Decimal("7.25")
+        assert option is not None and option.proma_existencia == 34
+
+
+def test_order_rejects_missing_shipping_address_without_creating_order(store):
+    client, sessions = store
+    token = csrf_from(client.get("/products/filtro-de-muestra").text)
+    client.post(
+        "/cart/items/filtro-de-muestra",
+        data={"csrf": token, "quantity": 1, "brand_id": 1},
+    )
+    checkout = client.get("/checkout")
+    token = csrf_from(checkout.text)
+
+    response = client.post(
+        "/orders",
+        data={
+            "csrf": token,
+            "customer_name": "Cliente",
+            "customer_phone": "+584120000001",
+            "delivery_method": "shipping",
+            "delivery_address": "",
+            "customer_notes": "",
+        },
+    )
+
+    assert response.status_code == 422
+    with sessions() as db:
+        assert db.scalar(select(Order)) is None
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "filtro-de-muestra")
+        )
+        option = db.scalar(select(ProductBrand))
+        assert option is not None and option.proma_existencia == 40
+
+
+def test_order_total_supports_maximum_product_price_and_quantity(store):
+    client, sessions = store
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "filtro-de-muestra")
+        )
+        option = db.scalar(select(ProductBrand))
+        assert product is not None
+        assert option is not None
+        option.proma_precio_unitario = Decimal("9999999999.99")
+        option.proma_precio_mayor = None
+        option.proma_cantidad_min_mayor = None
+        option.proma_existencia = 99
+        db.commit()
+
+    token = csrf_from(client.get("/products/filtro-de-muestra").text)
+    client.post(
+        "/cart/items/filtro-de-muestra",
+        data={"csrf": token, "quantity": 99, "brand_id": 1},
+    )
+    checkout = client.get("/checkout")
+    response = client.post(
+        "/orders",
+        data={
+            "csrf": csrf_from(checkout.text),
+            "customer_name": "Cliente",
+            "customer_phone": "+584120000001",
+            "delivery_method": "pickup",
+            "delivery_address": "",
+            "customer_notes": "",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    with sessions() as db:
+        order = db.scalar(select(Order))
+        assert order is not None
+        assert order.orden_total == Decimal("989999999999.01")
+
+
+def test_admin_login_product_edit_and_cancel_releases_reserved_stock(store):
+    client, sessions = store
+    assert client.get("/admin", follow_redirects=False).status_code == 303
+
+    login = client.get("/admin/login")
+    response = client.post(
+        "/admin/login",
+        data={
+            "csrf": csrf_from(login.text),
+            "username": "store-admin",
+            "password": "test-password-with-14-chars",
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert client.get("/admin/products").status_code == 200
+
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "filtro-de-muestra")
+        )
+        assert product is not None
+        option = db.scalar(select(ProductBrand))
+        assert option is not None
+        option.proma_existencia = 34
+        brand = db.scalar(select(Brand))
+        assert brand is not None
+        order = Order(
+            orden_reference="DRM-TEST0001",
+            orden_tracking_token_hash="0" * 64,
+            orden_status="pending",
+            orden_customer_name="Cliente de prueba",
+            orden_customer_phone="+584120000001",
+            orden_delivery_method="pickup",
+            orden_currency="USD",
+            orden_total=Decimal("43.50"),
+            orden_exchange_rate=Decimal("884.000000"),
+        )
+        order.items.append(
+            OrderItem(
+                product_id=product.producto_id,
+                brand_id=brand.marca_id,
+                brand_name=brand.marca_marca,
+                product_name=product.producto_producto,
+                quantity=6,
+                unit_price=Decimal("7.25"),
+            )
+        )
+        db.add(order)
+        db.commit()
+        order_id = order.orden_id
+        product_id = product.producto_id
+
+    edit = client.get(f"/admin/products/{product_id}/edit")
+    assert edit.status_code == 200
+    updated = client.post(
+        f"/admin/products/{product_id}/edit",
+        data={
+            "csrf": csrf_from(edit.text),
+            "name": "Filtro de muestra actualizado",
+            "description": "Descripción propia",
+            "category_id": "1",
+            "marca_id": str(brand.marca_id),
+            f"retail_price_{brand.marca_id}": "9.25",
+            f"stock_{brand.marca_id}": "34",
+            f"wholesale_price_{brand.marca_id}": "7.75",
+            f"wholesale_min_quantity_{brand.marca_id}": "5",
+            "image_url": "",
+        },
+        follow_redirects=False,
+    )
+    assert updated.status_code == 303
+
+    detail = client.get(f"/admin/orders/{order_id}")
+    cancelled = client.post(
+        f"/admin/orders/{order_id}/status",
+        data={"csrf": csrf_from(detail.text), "new_status": "cancelled"},
+        follow_redirects=False,
+    )
+    assert cancelled.status_code == 303
+
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(Product.producto_id == product_id)
+        )
+        order = db.scalar(select(Order).where(Order.orden_id == order_id))
+        assert product is not None
+        assert product.producto_producto == "FILTRO DE MUESTRA ACTUALIZADO"
+        option = db.scalar(select(ProductBrand))
+        assert option is not None
+        assert option.proma_cantidad_min_mayor == 5
+        assert option.proma_existencia == 40
+        assert order is not None and order.orden_status == "cancelled"
+
+
+def test_admin_updates_exchange_rate_and_customer_sees_both_currencies(store):
+    client, _ = store
+    login_page = client.get("/admin/login")
+    login = client.post(
+        "/admin/login",
+        data={
+            "csrf": csrf_from(login_page.text),
+            "username": "store-admin",
+            "password": "test-password-with-14-chars",
+        },
+        follow_redirects=False,
+    )
+    assert login.status_code == 303
+
+    rate_page = client.get("/admin/exchange-rate")
+    assert "884,000000" in rate_page.text
+    updated = client.post(
+        "/admin/exchange-rate",
+        data={"csrf": csrf_from(rate_page.text), "rate": "900.125000"},
+        follow_redirects=False,
+    )
+    assert updated.status_code == 303
+
+    detail = client.get("/products/filtro-de-muestra")
+    assert "$8,50" in detail.text
+    assert "Bs. 7.651,06" in detail.text
+
+    invalid_page = client.get("/admin/exchange-rate")
+    invalid = client.post(
+        "/admin/exchange-rate",
+        data={"csrf": csrf_from(invalid_page.text), "rate": "0"},
+        follow_redirects=False,
+    )
+    assert invalid.status_code == 422
+    assert "mayor que cero" in invalid.text
+
+
+def test_tracking_token_does_not_expose_order_without_high_entropy_token(store):
+    client, _ = store
+
+    assert client.get("/orders/not-a-valid-token").status_code == 404

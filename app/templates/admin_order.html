@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ order.orden_reference }} | {{ store_name }}{% endblock %}
+{% block content %}
+  <section class="page-heading admin-heading">
+    <div><p class="eyebrow">PEDIDO {{ order.orden_reference }}</p><h1>Detalle de venta</h1></div>
+    <a class="button button-outline" href="/admin/orders">Volver a pedidos</a>
+  </section>
+  <div class="cart-layout">
+    <section class="form-card">
+      <h2>Cliente y entrega</h2>
+      <p><strong>{{ order.orden_customer_name }}</strong></p>
+      <p>{{ order.orden_customer_phone }}</p>
+      <p>{% if order.orden_delivery_method == "pickup" %}Retiro{% else %}Envío: {{ order.orden_delivery_address }}{% endif %}</p>
+      {% if order.orden_customer_notes %}<p>Nota: {{ order.orden_customer_notes }}</p>{% endif %}
+      <h2>Productos</h2>
+      {% for item in order.items %}
+        <div class="summary-item"><span>{{ item.quantity }} × {{ item.product_name }}<small>{{ item.brand_name or "—" }} · ${{ money(item.unit_price) }} por unidad</small></span><strong>${{ money(item.unit_price * item.quantity) }} / Bs. {{ bolivars(item.unit_price * item.quantity, order.orden_exchange_rate) }}</strong></div>
+      {% endfor %}
+      <div class="summary-total"><span>Total</span><strong>${{ money(order.orden_total) }} / Bs. {{ bolivars(order.orden_total, order.orden_exchange_rate) }}</strong></div>
+      <p>Tasa aplicada: {{ rate_format(order.orden_exchange_rate) }} Bs/USD</p>
+    </section>
+    <form class="form-card" action="/admin/orders/{{ order.orden_id }}/status" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <p class="eyebrow">SEGUIMIENTO</p>
+      <h2>Estado actual: {{ order.orden_status|capitalize }}</h2>
+      <label for="order-status">Cambiar estado</label>
+      <select id="order-status" name="new_status">
+        {% for value, label in [("pending", "Pendiente"), ("confirmed", "Confirmado"), ("fulfilled", "Entregado"), ("cancelled", "Cancelado")] %}
+          <option value="{{ value }}" {% if value == order.orden_status %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <p class="field-hint">Al cancelar un pedido pendiente o confirmado, las unidades se devuelven al inventario.</p>
+      <button class="button button-primary" type="submit">Actualizar estado</button>
+    </form>
+  </div>
+{% endblock %}

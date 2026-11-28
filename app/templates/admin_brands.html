@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Marcas | {{ store_name }}{% endblock %}
+{% block content %}
+  <section class="page-heading admin-heading">
+    <div><p class="eyebrow">CATÁLOGO</p><h1>Marcas</h1></div>
+    <a class="button button-outline" href="/admin">Volver al panel</a>
+  </section>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  {% if notice %}<p>{{ notice }}</p>{% endif %}
+  <form class="form-card brand-create-form" action="/admin/brands" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="brand-admin-field">
+      <label for="brand-name">Nueva marca</label>
+      <input id="brand-name" class="uppercase-name" name="name" maxlength="100" autocapitalize="characters" required>
+    </div>
+    <div class="brand-admin-field">
+      <label for="brand-order">Prioridad</label>
+      <input id="brand-order" name="order" type="number" min="0" max="2147483647" value="0" required>
+    </div>
+    <button class="button button-primary" type="submit">Crear marca</button>
+  </form>
+  <div class="brand-admin-list">
+    {% for brand in brands %}
+      <section class="form-card brand-admin-card">
+        <form action="/admin/brands/{{ brand.marca_id }}/edit" method="post">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <div class="brand-admin-field">
+            <label for="name-{{ brand.marca_id }}">Nombre</label>
+            <input id="name-{{ brand.marca_id }}" class="uppercase-name" name="name" maxlength="100" value="{{ brand.marca_marca }}" autocapitalize="characters" required>
+          </div>
+          <div class="brand-admin-field">
+            <label for="order-{{ brand.marca_id }}">Prioridad</label>
+            <input id="order-{{ brand.marca_id }}" name="order" type="number" min="0" max="2147483647" value="{{ brand.marca_orden }}" required>
+          </div>
+          <button class="button button-outline" type="submit">Guardar cambios</button>
+        </form>
+        <form action="/admin/brands/{{ brand.marca_id }}/delete" method="post">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="quiet-button" type="submit">Eliminar marca</button>
+        </form>
+      </section>
+    {% else %}
+      <p>No hay marcas registradas.</p>
+    {% endfor %}
+  </div>
+{% endblock %}

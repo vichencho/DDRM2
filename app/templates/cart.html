@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Carrito | {{ store_name }}{% endblock %}
+{% block content %}
+  <section class="page-heading">
+    <p class="eyebrow">TU SELECCIÓN</p>
+    <h1>Carrito</h1>
+    <p>Los precios se validan de nuevo al confirmar el pedido.</p>
+  </section>
+  {% if lines %}
+    <div class="cart-layout">
+      <div class="cart-lines">
+        {% for line in lines %}
+          <article class="cart-line" data-cart-line data-slug="{{ line.product.producto_slug }}" data-brand-id="{{ line.brand_id }}">
+            <div class="cart-line-product">
+              <span class="product-placeholder product-placeholder-small" aria-hidden="true">DRM</span>
+              <div>
+                <h2><a href="/products/{{ line.product.producto_slug }}">{{ line.product.producto_producto }}</a></h2>
+                <p>Marca: {{ line.brand.marca_marca }}</p>
+                <p data-cart-unit-price>${{ money(line.unit_price) }} / Bs. {{ bolivars(line.unit_price, ves_rate) }} por unidad</p>
+                <span class="wholesale-note" data-wholesale-note {% if line.brand_option.proma_precio_mayor is none or line.quantity < line.brand_option.proma_cantidad_min_mayor %}hidden{% endif %}>Precio por cantidad aplicado</span>
+              </div>
+            </div>
+            <form class="cart-quantity" data-cart-quantity-form action="/cart/items/{{ line.product.producto_slug }}/update" method="post">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="brand_id" value="{{ line.brand_id }}">
+              <label for="qty-{{ line.product.producto_id }}-{{ line.brand_id }}">Unidades</label>
+              <div class="catalog-quantity-control quantity-stepper">
+                <button type="button" data-quantity-decrement aria-label="Disminuir unidades de {{ line.product.producto_producto }}" {% if line.quantity <= 1 %}disabled{% endif %}>−</button>
+                <input id="qty-{{ line.product.producto_id }}-{{ line.brand_id }}" name="quantity" type="number" min="1" max="{{ [line.brand_option.proma_existencia, 99]|min }}" value="{{ line.quantity }}" required>
+                <button type="button" data-quantity-increment aria-label="Aumentar unidades de {{ line.product.producto_producto }}" {% if line.quantity >= [line.brand_option.proma_existencia, 99]|min %}disabled{% endif %}>+</button>
+              </div>
+              <p class="cart-quantity-feedback" data-quantity-feedback role="status" aria-live="polite"></p>
+            </form>
+            <strong class="cart-line-total"><span data-line-total-usd>${{ money(line.total) }}</span> / <span data-line-total-ves>Bs. {{ bolivars(line.total, ves_rate) }}</span></strong>
+            <form action="/cart/items/{{ line.product.producto_slug }}/remove" method="post">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="brand_id" value="{{ line.brand_id }}">
+              <button class="quiet-button" type="submit">Quitar</button>
+            </form>
+          </article>
+        {% endfor %}
+      </div>
+      <aside class="order-summary">
+        <p class="eyebrow">RESUMEN</p>
+        <div class="summary-total"><span>Total estimado</span><strong><span data-cart-total-usd>${{ money(total) }}</span> / <span data-cart-total-ves>Bs. {{ bolivars(total, ves_rate) }}</span></strong></div>
+        <p>Tasa vigente: {{ rate_format(ves_rate) }} Bs/USD. El pedido conservará la tasa aplicada al confirmarlo.</p>
+        <p>El envío y cualquier ajuste se confirman antes de procesar el pedido.</p>
+        <a class="button button-primary button-wide" href="/checkout">Continuar</a>
+        <div class="cart-summary-actions">
+          <a class="text-link" href="/">Seguir comprando</a>
+          <form action="/cart/clear" method="post">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="cart-clear-button" type="submit">Vaciar carrito</button>
+          </form>
+        </div>
+      </aside>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <span class="empty-icon" aria-hidden="true">＋</span>
+      <h2>Tu carrito está vacío</h2>
+      <p>Explora el catálogo y agrega los productos que necesitas.</p>
+      <a class="button button-primary" href="/">Ir al catálogo</a>
+    </div>
+  {% endif %}
+  {% if lines %}<script src="/static/cart.js?v=20261021-localized-currency" defer></script>{% endif %}
+{% endblock %}
