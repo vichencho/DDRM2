@@ -74,7 +74,7 @@ edición del producto.
 ## Precios y pedidos
 
 Cada producto puede asociarse a varias marcas, cada una con su propio precio al
-detal, regla mayorista y existencia. El catálogo muestra una sola tarjeta por
+detal, precio de costo, regla mayorista y existencia. El catálogo muestra una sola tarjeta por
 producto y toma el precio principal de la marca con menor prioridad configurada;
 en el detalle se elige la marca deseada. El servidor vuelve a calcular precios e
 inventario por marca al confirmar el pedido; no confía en importes enviados por

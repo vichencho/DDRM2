@@ -55,6 +55,7 @@ def store(tmp_path):
                 ProductBrand(
                     brand=brand,
                     proma_precio_unitario=Decimal("8.50"),
+                    proma_precio_costo=Decimal("5.25"),
                     proma_precio_mayor=Decimal("7.25"),
                     proma_cantidad_min_mayor=6,
                     proma_existencia=40,

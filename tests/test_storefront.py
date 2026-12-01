@@ -842,6 +842,7 @@ def test_admin_login_product_edit_and_cancel_releases_reserved_stock(store):
             "category_id": "1",
             "marca_id": str(brand.marca_id),
             f"retail_price_{brand.marca_id}": "9.25",
+            f"cost_price_{brand.marca_id}": "6.40",
             f"stock_{brand.marca_id}": "34",
             f"wholesale_price_{brand.marca_id}": "7.75",
             f"wholesale_min_quantity_{brand.marca_id}": "5",
@@ -868,6 +869,7 @@ def test_admin_login_product_edit_and_cancel_releases_reserved_stock(store):
         assert product.producto_producto == "FILTRO DE MUESTRA ACTUALIZADO"
         option = db.scalar(select(ProductBrand))
         assert option is not None
+        assert option.proma_precio_costo == Decimal("6.40")
         assert option.proma_cantidad_min_mayor == 5
         assert option.proma_existencia == 40
         assert order is not None and order.orden_status == "cancelled"
@@ -914,6 +916,91 @@ def test_tracking_token_does_not_expose_order_without_high_entropy_token(store):
     client, _ = store
 
     assert client.get("/orders/not-a-valid-token").status_code == 404
+
+
+def test_product_brand_prices_cannot_be_below_cost(store):
+    client, sessions = store
+    login_page = client.get("/admin/login")
+    login = client.post(
+        "/admin/login",
+        data={
+            "csrf": csrf_from(login_page.text),
+            "username": "store-admin",
+            "password": "test-password-with-14-chars",
+        },
+        follow_redirects=False,
+    )
+    assert login.status_code == 303
+
+    products_page = client.get("/admin/products")
+    invalid_retail = client.post(
+        "/admin/products",
+        data={
+            "csrf": csrf_from(products_page.text),
+            "name": "Producto con detal menor",
+            "description": "",
+            "category_id": "1",
+            "image_url": "",
+            "marca_id": "1",
+            "cost_price_1": "10.00",
+            "retail_price_1": "9.99",
+            "stock_1": "20",
+            "wholesale_price_1": "",
+            "wholesale_min_quantity_1": "",
+        },
+    )
+    assert invalid_retail.status_code == 422
+    assert "precio al detal" in invalid_retail.text
+
+    products_page = client.get("/admin/products")
+    invalid_wholesale = client.post(
+        "/admin/products",
+        data={
+            "csrf": csrf_from(products_page.text),
+            "name": "Producto con mayor menor",
+            "description": "",
+            "category_id": "1",
+            "image_url": "",
+            "marca_id": "1",
+            "cost_price_1": "10.00",
+            "retail_price_1": "12.00",
+            "stock_1": "20",
+            "wholesale_price_1": "9.99",
+            "wholesale_min_quantity_1": "5",
+        },
+    )
+    assert invalid_wholesale.status_code == 422
+    assert "precio mayorista" in invalid_wholesale.text
+
+    valid_page = client.get("/admin/products")
+    valid = client.post(
+        "/admin/products",
+        data={
+            "csrf": csrf_from(valid_page.text),
+            "name": "Producto con precios validos",
+            "description": "",
+            "category_id": "1",
+            "image_url": "",
+            "marca_id": "1",
+            "cost_price_1": "10.00",
+            "retail_price_1": "12.00",
+            "stock_1": "20",
+            "wholesale_price_1": "11.00",
+            "wholesale_min_quantity_1": "5",
+        },
+        follow_redirects=False,
+    )
+    assert valid.status_code == 303
+
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(Product.producto_slug == "producto-con-precios-validos")
+        )
+        assert product is not None
+        option = product.brand_options[0]
+        assert option.proma_precio_costo == Decimal("10.00")
+        assert option.proma_precio_unitario == Decimal("12.00")
+        assert option.proma_precio_mayor == Decimal("11.00")
 
 
 def test_admin_can_edit_and_delete_unused_categories(store):

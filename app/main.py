@@ -1021,6 +1021,10 @@ def create_app(
         for brand_id in sorted(selected_ids):
             try:
                 retail = Decimal(str(form.get(f"retail_price_{brand_id}", "")))
+                cost_text = str(
+                    form.get(f"cost_price_{brand_id}", "")
+                ).strip()
+                cost = Decimal(cost_text) if cost_text else Decimal("0.00")
                 wholesale_text = str(form.get(f"wholesale_price_{brand_id}", "")).strip()
                 wholesale = Decimal(wholesale_text) if wholesale_text else None
                 minimum_text = str(
@@ -1034,6 +1038,12 @@ def create_app(
                 ) from None
             if not retail.is_finite() or retail < 0 or retail > Decimal("9999999999.99"):
                 raise ValueError(f"El precio al detal de {brand_by_id[brand_id].marca_marca} no es válido")
+            if not cost.is_finite() or cost < 0 or cost > Decimal("9999999999.99"):
+                raise ValueError(f"El precio de costo de {brand_by_id[brand_id].marca_marca} no es válido")
+            if retail < cost:
+                raise ValueError(
+                    f"El precio al detal de {brand_by_id[brand_id].marca_marca} no puede ser menor que su precio de costo"
+                )
             if stock < 0 or stock > 2_147_483_647:
                 raise ValueError(f"El inventario de {brand_by_id[brand_id].marca_marca} no es válido")
             if (wholesale is None) != (minimum is None):
@@ -1050,10 +1060,15 @@ def create_app(
                 raise ValueError(
                     f"Los datos mayoristas de {brand_by_id[brand_id].marca_marca} no son válidos"
                 )
+            if wholesale is not None and wholesale < cost:
+                raise ValueError(
+                    f"El precio mayorista de {brand_by_id[brand_id].marca_marca} no puede ser menor que su precio de costo"
+                )
             options.append(
                 {
                     "marca_id": brand_id,
                     "proma_precio_unitario": retail.quantize(Decimal("0.01")),
+                    "proma_precio_costo": cost.quantize(Decimal("0.01")),
                     "proma_precio_mayor": (
                         wholesale.quantize(Decimal("0.01"))
                         if wholesale is not None

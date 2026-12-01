@@ -94,6 +94,7 @@ def seed_test_products() -> None:
                         ProductBrand(
                             brand=brand,
                             proma_precio_unitario=retail + Decimal(brand_index * 2),
+                            proma_precio_costo=retail * Decimal("0.70"),
                             proma_precio_mayor=retail * Decimal("0.85"),
                             proma_cantidad_min_mayor=5,
                             proma_existencia=(
@@ -220,6 +221,9 @@ def seed_demo() -> None:
                         ProductBrand(
                             marca_id=general_brand.marca_id,
                             proma_precio_unitario=item["retail_price"],
+                            proma_precio_costo=(
+                                Decimal(str(item["retail_price"])) * Decimal("0.70")
+                            ).quantize(Decimal("0.01")),
                             proma_precio_mayor=item["wholesale_price"],
                             proma_cantidad_min_mayor=item["wholesale_min_quantity"],
                             proma_existencia=int(item["stock"]),

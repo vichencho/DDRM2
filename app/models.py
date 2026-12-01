@@ -112,6 +112,18 @@ class ProductBrand(Base):
             name="ck_product_brand_retail_price_nonnegative",
         ),
         CheckConstraint(
+            "proma_precio_costo >= 0",
+            name="ck_product_brand_cost_price_nonnegative",
+        ),
+        CheckConstraint(
+            "proma_precio_unitario >= proma_precio_costo",
+            name="ck_product_brand_retail_not_below_cost",
+        ),
+        CheckConstraint(
+            "proma_precio_mayor IS NULL OR proma_precio_mayor >= proma_precio_costo",
+            name="ck_product_brand_wholesale_not_below_cost",
+        ),
+        CheckConstraint(
             "proma_existencia >= 0",
             name="ck_product_brand_stock_nonnegative",
         ),
@@ -133,6 +145,9 @@ class ProductBrand(Base):
     )
     proma_precio_unitario: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), nullable=False
+    )
+    proma_precio_costo: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, default=Decimal("0.00")
     )
     proma_precio_mayor: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 2), nullable=True

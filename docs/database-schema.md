@@ -92,12 +92,14 @@ el inventario independiente de esa combinación.
 | `producto_id` | `INTEGER` | No | PK compuesta; FK a `drr_tproducto.producto_id` (`ON DELETE CASCADE`) | Producto. |
 | `marca_id` | `INTEGER` | No | PK compuesta; FK a `drr_tmarca.marca_id` (`ON DELETE RESTRICT`); índice `ix_drr_tproducto_marca_marca_id` | Marca asociada. |
 | `proma_precio_unitario` | `NUMERIC(12, 2)` | No | `ck_product_brand_retail_price_nonnegative` | Precio al detal de la marca. |
+| `proma_precio_costo` | `NUMERIC(12, 2)` | No | `ck_product_brand_cost_price_nonnegative` | Precio de costo de la marca. |
 | `proma_precio_mayor` | `NUMERIC(12, 2)` | Sí | `ck_product_brand_wholesale_pair` | Precio mayorista opcional de la marca. |
 | `proma_cantidad_min_mayor` | `INTEGER` | Sí | `ck_product_brand_wholesale_pair` | Cantidad mínima para el precio mayorista de la marca. |
 | `proma_existencia` | `INTEGER` | No | `ck_product_brand_stock_nonnegative` | Inventario independiente para la marca. |
 
 La pareja precio/cantidad mayorista debe ser ambos `NULL` o tener precio no
-negativo y cantidad mínima igual o mayor a 2. La clave primaria compuesta evita
+negativo y cantidad mínima igual o mayor a 2. Los precios al detal y mayorista
+deben ser mayores o iguales al precio de costo. La clave primaria compuesta evita
 asociar dos veces la misma marca a un producto.
 
 ### `drr_tproducto_categoria` (antes `product_categories`)
@@ -224,3 +226,8 @@ La migración
 [`migrations/versions/0011_add_product_image_key.py`](../migrations/versions/0011_add_product_image_key.py)
 agrega `producto_imagen_key` para asociar productos con archivos WebP del
 volumen persistente de imágenes, sin cambiar las URLs HTTPS heredadas.
+
+La migración
+[`migrations/versions/0012_add_product_brand_cost_price.py`](../migrations/versions/0012_add_product_brand_cost_price.py)
+agrega `proma_precio_costo` a `drr_tproducto_marca`, inicializa las opciones
+existentes en `0.00` y establece una restricción de precio no negativo.
