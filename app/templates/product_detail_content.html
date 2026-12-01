@@ -22,7 +22,8 @@
                   data-retail-ves="{{ bolivars(option.proma_precio_unitario, ves_rate) }}"
                   data-wholesale="{{ money(option.proma_precio_mayor) if option.proma_precio_mayor is not none else '' }}"
                   data-wholesale-ves="{{ bolivars(option.proma_precio_mayor, ves_rate) if option.proma_precio_mayor is not none else '' }}"
-                  data-minimum="{{ option.proma_cantidad_min_mayor or '' }}"
+                  data-minimum-cart="{{ money(wholesale_minimum_amount) if wholesale_minimum_amount is not none else '' }}"
+                  data-minimum-cart-ves="{{ bolivars(wholesale_minimum_amount, ves_rate) if wholesale_minimum_amount is not none else '' }}"
                   data-stock="{{ option.proma_existencia }}"
                   data-brand="{{ option.brand.marca_marca }}"
                   {% if option == main_variant %}selected{% endif %}>
@@ -31,10 +32,10 @@
         {% endfor %}
       </select>
       <p class="detail-price" id="detail-retail-price"><span id="detail-retail-usd">${{ money(main_variant.proma_precio_unitario) }}</span> <small id="detail-retail-ves">Bs. {{ bolivars(main_variant.proma_precio_unitario, ves_rate) }} al detal</small></p>
-      <div class="wholesale-panel" id="wholesale-panel" {% if main_variant.proma_precio_mayor is none %}hidden{% endif %}>
-        <span class="wholesale-label">PRECIO POR CANTIDAD</span>
+      <div class="wholesale-panel" id="wholesale-panel" {% if main_variant.proma_precio_mayor is none or wholesale_minimum_amount is none %}hidden{% endif %}>
+        <span class="wholesale-label">PRECIO AL MAYOR</span>
         <strong><span id="detail-wholesale-price">{% if main_variant.proma_precio_mayor is not none %}${{ money(main_variant.proma_precio_mayor) }}{% endif %}</span> / <span id="detail-wholesale-ves">{% if main_variant.proma_precio_mayor is not none %}Bs. {{ bolivars(main_variant.proma_precio_mayor, ves_rate) }}{% endif %}</span></strong>
-        <span id="detail-wholesale-minimum">{% if main_variant.proma_cantidad_min_mayor %}por unidad desde {{ main_variant.proma_cantidad_min_mayor }} unidades{% endif %}</span>
+        <span id="detail-wholesale-minimum">{% if wholesale_minimum_amount is not none %}Se aplica si el total del carrito con precios al mayor alcanza ${{ money(wholesale_minimum_amount) }} (Bs. {{ bolivars(wholesale_minimum_amount, ves_rate) }}).{% endif %}</span>
       </div>
     {% endif %}
     {% if product.producto_descripcion %}<p class="detail-description">{{ product.producto_descripcion }}</p>{% endif %}

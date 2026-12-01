@@ -94,13 +94,17 @@ el inventario independiente de esa combinación.
 | `proma_precio_unitario` | `NUMERIC(12, 2)` | No | `ck_product_brand_retail_price_nonnegative` | Precio al detal de la marca. |
 | `proma_precio_costo` | `NUMERIC(12, 2)` | No | `ck_product_brand_cost_price_nonnegative` | Precio de costo de la marca. |
 | `proma_precio_mayor` | `NUMERIC(12, 2)` | Sí | `ck_product_brand_wholesale_pair` | Precio mayorista opcional de la marca. |
-| `proma_cantidad_min_mayor` | `INTEGER` | Sí | `ck_product_brand_wholesale_pair` | Cantidad mínima para el precio mayorista de la marca. |
+| `proma_cantidad_min_mayor` | `INTEGER` | Sí | — | Campo legado deprecado; se conserva por compatibilidad y no interviene en la regla de precios. |
 | `proma_existencia` | `INTEGER` | No | `ck_product_brand_stock_nonnegative` | Inventario independiente para la marca. |
 
-La pareja precio/cantidad mayorista debe ser ambos `NULL` o tener precio no
-negativo y cantidad mínima igual o mayor a 2. Los precios al detal y mayorista
-deben ser mayores o iguales al precio de costo. La clave primaria compuesta evita
-asociar dos veces la misma marca a un producto.
+El precio mayorista es opcional y, si está definido, debe ser no negativo y no
+menor que el precio de costo. Se aplica a todas las líneas con precio mayorista
+si el total candidato del carrito calculado con los precios mayoristas
+disponibles (y al detal para líneas sin mayorista) alcanza el monto en USD de
+`drr_tparametro` (`parametro_grupo = 'MINMONMAYR'`,
+`parametro_secuencia = 1`, `parametro_tipodato = 'NUMBER'`). La antigua
+`proma_cantidad_min_mayor` se conserva, pero no se consulta ni se edita. La clave
+primaria compuesta evita asociar dos veces la misma marca a un producto.
 
 ### `drr_tproducto_categoria` (antes `product_categories`)
 
@@ -163,7 +167,10 @@ nuevos pedidos; la tasa paralela se guarda para consulta administrativa.
 
 Parámetros administrables del sistema. El tipo de dato se restringe a
 `NUMBER`, `STRING`, `DATETIME` o `BOOLEAN`; el valor se almacena como texto y
-puede ser nulo.
+puede ser nulo. Para habilitar precios mayoristas, configura el registro de
+grupo `MINMONMAYR`, secuencia `1`, con un valor numérico que represente el
+monto mínimo en USD del total candidato calculado con precios mayoristas. Si el
+registro no existe, se mantienen los precios al detal.
 
 | Columna | Tipo PostgreSQL | Nulo | Claves / restricciones | Descripción |
 |---|---|---:|---|---|
@@ -262,3 +269,7 @@ La migración
 [`migrations/versions/0015_parameter_sequence.py`](../migrations/versions/0015_parameter_sequence.py)
 agrega `parametro_secuencia`, asigna secuencias existentes por grupo y establece
 la unicidad de la combinación `parametro_grupo` y `parametro_secuencia`.
+La migración
+[`migrations/versions/0016_wholesale_by_cart_amount.py`](../migrations/versions/0016_wholesale_by_cart_amount.py)
+relaja la restricción mayorista para permitir precios sin cantidad mínima por
+producto; los valores existentes de `proma_cantidad_min_mayor` se conservan.

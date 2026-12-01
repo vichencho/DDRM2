@@ -33,7 +33,7 @@
 1. **Gestión de productos con múltiples marcas**
    - Cada producto puede tener múltiples opciones de marca
    - Cada marca tiene su propio precio al detal, precio mayorista, inventario
-   - Cálculo automático de precios según cantidad
+   - Precio mayorista aplicado si el total final calculado con precios mayoristas alcanza el mínimo definido por `MINMONMAYR` / secuencia `1`
 
 2. **Sistema de carrito y checkout**
    - Carrito mantenido en sesión

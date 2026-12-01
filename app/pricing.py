@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from decimal import Decimal, ROUND_HALF_UP
 
 from app.models import ProductBrand
@@ -5,13 +6,32 @@ from app.models import ProductBrand
 CENT = Decimal("0.01")
 
 
-def unit_price(brand_option: ProductBrand, quantity: int) -> Decimal:
+def wholesale_cart_total(lines: Iterable[tuple[ProductBrand, int]]) -> Decimal:
+    return sum(
+        (
+            Decimal(
+                option.proma_precio_mayor
+                if option.proma_precio_mayor is not None
+                else option.proma_precio_unitario
+            )
+            * quantity
+            for option, quantity in lines
+        ),
+        Decimal("0.00"),
+    )
+
+
+def unit_price(
+    brand_option: ProductBrand,
+    quantity: int,
+    *,
+    wholesale_eligible: bool = False,
+) -> Decimal:
     if quantity < 1:
         raise ValueError("quantity must be positive")
     if (
-        brand_option.proma_precio_mayor is not None
-        and brand_option.proma_cantidad_min_mayor is not None
-        and quantity >= brand_option.proma_cantidad_min_mayor
+        wholesale_eligible
+        and brand_option.proma_precio_mayor is not None
     ):
         return Decimal(brand_option.proma_precio_mayor).quantize(
             CENT, rounding=ROUND_HALF_UP
@@ -21,7 +41,19 @@ def unit_price(brand_option: ProductBrand, quantity: int) -> Decimal:
     )
 
 
-def line_total(brand_option: ProductBrand, quantity: int) -> Decimal:
-    return (unit_price(brand_option, quantity) * quantity).quantize(
+def line_total(
+    brand_option: ProductBrand,
+    quantity: int,
+    *,
+    wholesale_eligible: bool = False,
+) -> Decimal:
+    return (
+        unit_price(
+            brand_option,
+            quantity,
+            wholesale_eligible=wholesale_eligible,
+        )
+        * quantity
+    ).quantize(
         CENT, rounding=ROUND_HALF_UP
     )

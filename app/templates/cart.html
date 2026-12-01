@@ -17,7 +17,7 @@
                 <h2><a href="/products/{{ line.product.producto_slug }}">{{ line.product.producto_producto }}</a></h2>
                 <p>Marca: {{ line.brand.marca_marca }}</p>
                 <p data-cart-unit-price>${{ money(line.unit_price) }} / Bs. {{ bolivars(line.unit_price, ves_rate) }} por unidad</p>
-                <span class="wholesale-note" data-wholesale-note {% if line.brand_option.proma_precio_mayor is none or line.quantity < line.brand_option.proma_cantidad_min_mayor %}hidden{% endif %}>Precio por cantidad aplicado</span>
+                <span class="wholesale-note" data-wholesale-note {% if not line.wholesale_applied %}hidden{% endif %}>Precio al mayor aplicado por alcanzar el monto mínimo del carrito</span>
               </div>
             </div>
             <form class="cart-quantity" data-cart-quantity-form action="/cart/items/{{ line.product.producto_slug }}/update" method="post">
@@ -43,6 +43,9 @@
       <aside class="order-summary">
         <p class="eyebrow">RESUMEN</p>
         <div class="summary-total"><span>Total estimado</span><strong><span data-cart-total-usd>${{ money(total) }}</span> / <span data-cart-total-ves>Bs. {{ bolivars(total, ves_rate) }}</span></strong></div>
+        {% if wholesale_minimum_amount is not none %}
+          <p>El precio al mayor se activa si el total con precios mayoristas disponibles (y al detal en las demás líneas) alcanza ${{ money(wholesale_minimum_amount) }} (Bs. {{ bolivars(wholesale_minimum_amount, ves_rate) }}). Total evaluado: $<span data-wholesale-candidate-usd>{{ money(candidate_wholesale_total) }}</span> / Bs. <span data-wholesale-candidate-ves>{{ bolivars(candidate_wholesale_total, ves_rate) }}</span>.</p>
+        {% endif %}
         <p>Tasa vigente: {{ rate_format(ves_rate) }} Bs/USD. El pedido conservará la tasa aplicada al confirmarlo.</p>
         <p>El envío y cualquier ajuste se confirman antes de procesar el pedido.</p>
         <a class="button button-primary button-wide" href="/checkout">Continuar</a>
@@ -63,5 +66,5 @@
       <a class="button button-primary" href="/">Ir al catálogo</a>
     </div>
   {% endif %}
-  {% if lines %}<script src="/static/cart.js?v=20261021-localized-currency" defer></script>{% endif %}
+  {% if lines %}<script src="/static/cart.js?v=20261201-wholesale-candidate-total" defer></script>{% endif %}
 {% endblock %}

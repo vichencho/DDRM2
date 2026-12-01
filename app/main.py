@@ -31,7 +31,7 @@ from app.models import (
     ProductBrand,
     SystemParameter,
 )
-from app.pricing import line_total, unit_price
+from app.pricing import line_total, unit_price, wholesale_cart_total
 from app.security import (
     csrf_token,
     current_admin,
@@ -179,6 +179,35 @@ def current_exchange_rate(db: Session) -> Decimal:
     return rate.tasa_usd_ves
 
 
+def wholesale_cart_minimum(db: Session) -> Decimal | None:
+    parameter = db.scalar(
+        select(SystemParameter).where(
+            SystemParameter.parametro_grupo == "MINMONMAYR",
+            SystemParameter.parametro_secuencia == 1,
+        )
+    )
+    if parameter is None:
+        return None
+    if parameter.parametro_tipodato != "NUMBER" or parameter.parametro_valor is None:
+        raise HTTPException(
+            status_code=503,
+            detail="El monto mínimo para ventas al mayor no está configurado correctamente.",
+        )
+    try:
+        amount = Decimal(parameter.parametro_valor.strip())
+    except InvalidOperation:
+        raise HTTPException(
+            status_code=503,
+            detail="El monto mínimo para ventas al mayor no está configurado correctamente.",
+        ) from None
+    if not amount.is_finite() or amount < 0:
+        raise HTTPException(
+            status_code=503,
+            detail="El monto mínimo para ventas al mayor no está configurado correctamente.",
+        )
+    return amount
+
+
 def base_context(request: Request, settings: Settings, **values: object) -> dict[str, object]:
     return {
         "request": request,
@@ -257,7 +286,7 @@ def cart_lines(db: Session, cart: dict[str, int]) -> list[dict[str, object]]:
         )
     ).all()
     by_slug = {product.producto_slug: product for product in products}
-    lines = []
+    line_details = []
     for (slug, brand_id), quantity in parsed:
         product = by_slug.get(slug)
         if product is None or brand_id is None:
@@ -268,6 +297,18 @@ def cart_lines(db: Session, cart: dict[str, int]) -> list[dict[str, object]]:
         )
         if option is None or type(quantity) is not int or not 0 < quantity <= MAX_LINE_QUANTITY:
             continue
+        line_details.append((product, option, quantity))
+
+    candidate_wholesale_total = wholesale_cart_total(
+        (option, quantity) for _, option, quantity in line_details
+    )
+    minimum_amount = wholesale_cart_minimum(db)
+    wholesale_eligible = (
+        minimum_amount is not None
+        and candidate_wholesale_total >= minimum_amount
+    )
+    lines = []
+    for product, option, quantity in line_details:
         lines.append(
             {
                 "product": product,
@@ -275,9 +316,16 @@ def cart_lines(db: Session, cart: dict[str, int]) -> list[dict[str, object]]:
                 "brand": option.brand,
                 "brand_id": option.marca_id,
                 "quantity": quantity,
-                "cart_key": cart_key(slug, option.marca_id),
-                "unit_price": unit_price(option, quantity),
-                "total": line_total(option, quantity),
+                "cart_key": cart_key(product.producto_slug, option.marca_id),
+                "unit_price": unit_price(
+                    option, quantity, wholesale_eligible=wholesale_eligible
+                ),
+                "total": line_total(
+                    option, quantity, wholesale_eligible=wholesale_eligible
+                ),
+                "wholesale_applied": (
+                    wholesale_eligible and option.proma_precio_mayor is not None
+                ),
             }
         )
     return lines
@@ -411,6 +459,7 @@ def create_app(
                 request,
                 configured,
                 ves_rate=current_exchange_rate(db),
+                wholesale_minimum_amount=wholesale_cart_minimum(db),
                 products=products,
                 categories=categories,
                 main_variants=main_variants,
@@ -444,6 +493,7 @@ def create_app(
                 request,
                 configured,
                 ves_rate=current_exchange_rate(db),
+                wholesale_minimum_amount=wholesale_cart_minimum(db),
                 product=product,
                 brand_options=sorted(
                     product.brand_options,
@@ -476,6 +526,7 @@ def create_app(
                 request,
                 configured,
                 ves_rate=current_exchange_rate(db),
+                wholesale_minimum_amount=wholesale_cart_minimum(db),
                 product=product,
                 brand_options=sorted(
                     product.brand_options,
@@ -490,6 +541,9 @@ def create_app(
         request.session["cart"] = cart
         lines = cart_lines(db, cart)
         total = sum((line["total"] for line in lines), Decimal("0.00"))
+        candidate_wholesale_total = wholesale_cart_total(
+            (line["brand_option"], line["quantity"]) for line in lines
+        )
         return templates.TemplateResponse(
             request=request,
             name="cart.html",
@@ -499,6 +553,8 @@ def create_app(
                 ves_rate=current_exchange_rate(db),
                 lines=lines,
                 total=total,
+                wholesale_minimum_amount=wholesale_cart_minimum(db),
+                candidate_wholesale_total=candidate_wholesale_total,
             ),
         )
 
@@ -578,12 +634,11 @@ def create_app(
         request.session["cart"] = cart
         if "application/json" in request.headers.get("accept", ""):
             lines = cart_lines(db, cart)
-            updated_line = next(
-                line
-                for line in lines
-                if line["cart_key"] == key
-            )
+            updated_line = next(line for line in lines if line["cart_key"] == key)
             total = sum((line["total"] for line in lines), Decimal("0.00"))
+            candidate_wholesale_total = wholesale_cart_total(
+                (line["brand_option"], line["quantity"]) for line in lines
+            )
             exchange_rate = current_exchange_rate(db)
             return JSONResponse(
                 {
@@ -597,10 +652,30 @@ def create_app(
                     "line_total_ves": bolivars(updated_line["total"], exchange_rate),
                     "cart_total_usd": money(total),
                     "cart_total_ves": bolivars(total, exchange_rate),
-                    "wholesale_applied": (
-                        brand_option.proma_precio_mayor is not None
-                        and quantity >= brand_option.proma_cantidad_min_mayor
+                    "candidate_wholesale_total_usd": money(candidate_wholesale_total),
+                    "candidate_wholesale_total_ves": bolivars(
+                        candidate_wholesale_total, exchange_rate
                     ),
+                    "wholesale_applied": any(
+                        line["cart_key"] == key and line["wholesale_applied"]
+                        for line in lines
+                    ),
+                    "lines": [
+                        {
+                            "slug": line["product"].producto_slug,
+                            "brand_id": line["brand_id"],
+                            "unit_price_usd": money(line["unit_price"]),
+                            "unit_price_ves": bolivars(
+                                line["unit_price"], exchange_rate
+                            ),
+                            "line_total_usd": money(line["total"]),
+                            "line_total_ves": bolivars(
+                                line["total"], exchange_rate
+                            ),
+                            "wholesale_applied": line["wholesale_applied"],
+                        }
+                        for line in lines
+                    ],
                 }
             )
         return RedirectResponse("/cart", status_code=status.HTTP_303_SEE_OTHER)
@@ -641,6 +716,9 @@ def create_app(
         if not lines:
             return RedirectResponse("/cart", status_code=status.HTTP_303_SEE_OTHER)
         total = sum((line["total"] for line in lines), Decimal("0.00"))
+        candidate_wholesale_total = wholesale_cart_total(
+            (line["brand_option"], line["quantity"]) for line in lines
+        )
         return templates.TemplateResponse(
             request=request,
             name="checkout.html",
@@ -650,6 +728,8 @@ def create_app(
                 ves_rate=current_exchange_rate(db),
                 lines=lines,
                 total=total,
+                wholesale_minimum_amount=wholesale_cart_minimum(db),
+                candidate_wholesale_total=candidate_wholesale_total,
                 error=None,
             ),
         )
@@ -704,8 +784,7 @@ def create_app(
         if len(products_by_slug) != len(slugs):
             raise HTTPException(status_code=409, detail="A product is no longer available")
 
-        items: list[OrderItem] = []
-        total = Decimal("0.00")
+        valid_entries: list[tuple[Product, ProductBrand, int]] = []
         for (slug, brand_id), quantity in cart_entries:
             if not isinstance(quantity, int) or quantity < 1 or quantity > MAX_LINE_QUANTITY:
                 raise HTTPException(status_code=400, detail="Invalid cart quantity")
@@ -720,7 +799,23 @@ def create_app(
                     status_code=409,
                     detail=f"Not enough stock for {product.producto_producto} ({option.brand.marca_marca})",
                 )
-            price = unit_price(option, quantity)
+            valid_entries.append((product, option, quantity))
+
+        candidate_wholesale_total = wholesale_cart_total(
+            (option, quantity) for _, option, quantity in valid_entries
+        )
+        minimum_amount = wholesale_cart_minimum(db)
+        wholesale_eligible = (
+            minimum_amount is not None
+            and candidate_wholesale_total >= minimum_amount
+        )
+
+        items: list[OrderItem] = []
+        total = Decimal("0.00")
+        for product, option, quantity in valid_entries:
+            price = unit_price(
+                option, quantity, wholesale_eligible=wholesale_eligible
+            )
             total += price * quantity
             option.proma_existencia -= quantity
             items.append(
@@ -1059,14 +1154,10 @@ def create_app(
                 cost = Decimal(cost_text) if cost_text else Decimal("0.00")
                 wholesale_text = str(form.get(f"wholesale_price_{brand_id}", "")).strip()
                 wholesale = Decimal(wholesale_text) if wholesale_text else None
-                minimum_text = str(
-                    form.get(f"wholesale_min_quantity_{brand_id}", "")
-                ).strip()
-                minimum = int(minimum_text) if minimum_text else None
                 stock = int(str(form.get(f"stock_{brand_id}", "")))
             except (InvalidOperation, ValueError):
                 raise ValueError(
-                    f"Revisa los precios, cantidad mínima e inventario de {brand_by_id[brand_id].marca_marca}"
+                    f"Revisa los precios e inventario de {brand_by_id[brand_id].marca_marca}"
                 ) from None
             if not retail.is_finite() or retail < 0 or retail > Decimal("9999999999.99"):
                 raise ValueError(f"El precio al detal de {brand_by_id[brand_id].marca_marca} no es válido")
@@ -1078,16 +1169,10 @@ def create_app(
                 )
             if stock < 0 or stock > 2_147_483_647:
                 raise ValueError(f"El inventario de {brand_by_id[brand_id].marca_marca} no es válido")
-            if (wholesale is None) != (minimum is None):
-                raise ValueError(
-                    f"Indica precio mayorista y cantidad mínima para {brand_by_id[brand_id].marca_marca}"
-                )
             if wholesale is not None and (
                 not wholesale.is_finite()
                 or wholesale < 0
                 or wholesale > Decimal("9999999999.99")
-                or minimum is None
-                or minimum < 2
             ):
                 raise ValueError(
                     f"Los datos mayoristas de {brand_by_id[brand_id].marca_marca} no son válidos"
@@ -1106,7 +1191,6 @@ def create_app(
                         if wholesale is not None
                         else None
                     ),
-                    "proma_cantidad_min_mayor": minimum,
                     "proma_existencia": stock,
                 }
             )
@@ -1549,6 +1633,34 @@ def create_app(
             raise HTTPException(status_code=422, detail="Tipo de dato no válido.")
         return group, sequence, name, data_type
 
+    def validate_system_parameter_value(
+        group: str,
+        sequence: int,
+        value: str,
+        data_type: str,
+    ) -> str:
+        if group != "MINMONMAYR" or sequence != 1:
+            return value
+        value = value.strip()
+        if data_type != "NUMBER" or not value:
+            raise HTTPException(
+                status_code=422,
+                detail="El monto mínimo al mayor debe ser un valor NUMBER.",
+            )
+        try:
+            amount = Decimal(value)
+        except InvalidOperation:
+            raise HTTPException(
+                status_code=422,
+                detail="El monto mínimo al mayor debe ser un número válido.",
+            ) from None
+        if not amount.is_finite() or amount < 0:
+            raise HTTPException(
+                status_code=422,
+                detail="El monto mínimo al mayor debe ser un número no negativo.",
+            )
+        return value
+
     def ensure_system_parameter_sequence_available(
         db: Session,
         group: str,
@@ -1585,6 +1697,7 @@ def create_app(
         group, sequence, name, data_type = validate_system_parameter(
             group, sequence, name, data_type
         )
+        value = validate_system_parameter_value(group, sequence, value, data_type)
         if len(value) > 100:
             raise HTTPException(
                 status_code=422,
@@ -1632,6 +1745,7 @@ def create_app(
         group, sequence, name, data_type = validate_system_parameter(
             group, sequence, name, data_type
         )
+        value = validate_system_parameter_value(group, sequence, value, data_type)
         if len(value) > 100:
             raise HTTPException(
                 status_code=422,

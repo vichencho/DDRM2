@@ -96,7 +96,6 @@ def seed_test_products() -> None:
                             proma_precio_unitario=retail + Decimal(brand_index * 2),
                             proma_precio_costo=retail * Decimal("0.70"),
                             proma_precio_mayor=retail * Decimal("0.85"),
-                            proma_cantidad_min_mayor=5,
                             proma_existencia=(
                                 5 + (part_index * 11 + vehicle_index * 7) % 76
                             ),
@@ -158,7 +157,6 @@ def seed_demo() -> None:
             "description": "Repuesto de ejemplo para probar el catálogo y los pedidos.",
             "retail_price": "8.50",
             "wholesale_price": "7.25",
-            "wholesale_min_quantity": 6,
             "stock": 40,
             "category": "Mantenimiento",
         },
@@ -167,7 +165,6 @@ def seed_demo() -> None:
             "description": "Accesorio de muestra con precio único al detal.",
             "retail_price": "18.00",
             "wholesale_price": None,
-            "wholesale_min_quantity": None,
             "stock": 15,
             "category": "Accesorios",
         },
@@ -176,7 +173,6 @@ def seed_demo() -> None:
             "description": "Artículo genérico de muestra para pruebas locales.",
             "retail_price": "12.00",
             "wholesale_price": "10.00",
-            "wholesale_min_quantity": 4,
             "stock": 28,
             "category": "Seguridad",
         },
@@ -225,7 +221,6 @@ def seed_demo() -> None:
                                 Decimal(str(item["retail_price"])) * Decimal("0.70")
                             ).quantize(Decimal("0.01")),
                             proma_precio_mayor=item["wholesale_price"],
-                            proma_cantidad_min_mayor=item["wholesale_min_quantity"],
                             proma_existencia=int(item["stock"]),
                         )
                     ],

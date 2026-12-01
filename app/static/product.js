@@ -40,15 +40,16 @@ function initProductDetail(root) {
 
     retailPrice.textContent = `$${option.dataset.retail}`;
     retailPriceVes.textContent = `Bs. ${option.dataset.retailVes} al detal`;
-    wholesalePanel.hidden = !option.dataset.wholesale;
+    wholesalePanel.hidden =
+      !option.dataset.wholesale || !option.dataset.minimumCart;
     wholesalePrice.textContent = option.dataset.wholesale
       ? `$${option.dataset.wholesale}`
       : "";
     wholesalePriceVes.textContent = option.dataset.wholesaleVes
       ? `Bs. ${option.dataset.wholesaleVes}`
       : "";
-    wholesaleMinimum.textContent = option.dataset.minimum
-      ? `por unidad desde ${option.dataset.minimum} unidades`
+    wholesaleMinimum.textContent = option.dataset.minimumCart
+      ? `Se aplica si el total candidato del carrito alcanza $${option.dataset.minimumCart} (Bs. ${option.dataset.minimumCartVes}), usando los precios mayoristas disponibles.`
       : "";
     stockNote.textContent = stock
       ? `${stock} unidades disponibles de ${option.dataset.brand}`

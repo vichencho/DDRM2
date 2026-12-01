@@ -15,13 +15,16 @@ def make_product_brand() -> ProductBrand:
     )
 
 
-def test_retail_price_applies_below_wholesale_threshold():
-    assert unit_price(make_product_brand(), 5) == Decimal("10.00")
+def test_retail_price_applies_without_cart_wholesale_eligibility():
+    assert unit_price(make_product_brand(), 6) == Decimal("10.00")
 
 
-def test_wholesale_price_applies_at_threshold():
-    assert unit_price(make_product_brand(), 6) == Decimal("8.25")
-    assert line_total(make_product_brand(), 6) == Decimal("49.50")
+def test_wholesale_price_applies_when_cart_is_eligible():
+    assert unit_price(make_product_brand(), 1, wholesale_eligible=True) == Decimal("8.25")
+    assert (
+        line_total(make_product_brand(), 1, wholesale_eligible=True)
+        == Decimal("8.25")
+    )
 
 
 def test_products_without_wholesale_price_keep_retail_price():
@@ -29,7 +32,7 @@ def test_products_without_wholesale_price_keep_retail_price():
     product.proma_precio_mayor = None
     product.proma_cantidad_min_mayor = None
 
-    assert unit_price(product, 8) == Decimal("10.00")
+    assert unit_price(product, 8, wholesale_eligible=True) == Decimal("10.00")
 
 
 @pytest.mark.parametrize("quantity", [0, -1])

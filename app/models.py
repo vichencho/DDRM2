@@ -129,9 +129,8 @@ class ProductBrand(Base):
             name="ck_product_brand_stock_nonnegative",
         ),
         CheckConstraint(
-            "(proma_precio_mayor IS NULL AND "
-            "proma_cantidad_min_mayor IS NULL) OR "
-            "(proma_precio_mayor >= 0 AND proma_cantidad_min_mayor >= 2)",
+            "(proma_precio_mayor IS NULL OR "
+            "proma_precio_mayor >= 0)",
             name="ck_product_brand_wholesale_pair",
         ),
     )

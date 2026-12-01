@@ -74,14 +74,20 @@ edición del producto.
 ## Precios y pedidos
 
 Cada producto puede asociarse a varias marcas, cada una con su propio precio al
-detal, precio de costo, regla mayorista y existencia. El catálogo muestra una sola tarjeta por
-producto y toma el precio principal de la marca con menor prioridad configurada;
-en el detalle se elige la marca deseada. El servidor vuelve a calcular precios e
-inventario por marca al confirmar el pedido; no confía en importes enviados por
-el navegador. Las unidades se descuentan del inventario de esa marca al crear
-un pedido pendiente y se devuelven al cancelarlo desde administración; no hay
-una caducidad automática de reservas. Los precios e inventarios existentes se
-migran a la marca «General».
+detal, precio de costo, precio mayorista opcional y existencia. Los precios
+mayoristas se aplican a todas las líneas elegibles cuando el total candidato
+del carrito, calculado con los precios mayoristas disponibles (y al detal para
+las líneas sin mayorista), en USD, alcanza el parámetro
+`MINMONMAYR` de secuencia `1`. Así, el total final de la venta mayorista no
+queda por debajo del umbral. La antigua cantidad mínima por producto queda
+deprecada y no participa en el cálculo. El catálogo muestra una sola tarjeta
+por producto y toma el precio principal de la marca con menor prioridad
+configurada; en el detalle se elige la marca deseada. El servidor vuelve a
+calcular precios e inventario por marca al confirmar el pedido; no confía en
+importes enviados por el navegador. Las unidades se descuentan del inventario
+de esa marca al crear un pedido pendiente y se devuelven al cancelarlo desde
+administración; no hay caducidad automática de reservas. Los precios e
+inventarios existentes se migran a la marca «General».
 
 El checkout registra el pedido y ofrece una opción de contacto por WhatsApp
 cuando se configura `WHATSAPP_PHONE`. Aún no se procesan pagos en línea.

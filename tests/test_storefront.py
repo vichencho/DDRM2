@@ -19,6 +19,26 @@ from app.models import (
 from tests.conftest import csrf_from
 
 
+def configure_wholesale_minimum(sessions, amount: Decimal) -> None:
+    with sessions() as db:
+        parameter = db.scalar(
+            select(SystemParameter).where(
+                SystemParameter.parametro_grupo == "MINMONMAYR",
+                SystemParameter.parametro_secuencia == 1,
+            )
+        )
+        if parameter is None:
+            parameter = SystemParameter(
+                parametro_grupo="MINMONMAYR",
+                parametro_secuencia=1,
+                parametro_parametro="MINIMUM_CART_AMOUNT",
+                parametro_tipodato="NUMBER",
+            )
+            db.add(parameter)
+        parameter.parametro_valor = str(amount)
+        db.commit()
+
+
 def test_catalog_search_and_category_filter(store):
     client, _ = store
 
@@ -305,8 +325,8 @@ def test_catalog_shows_one_product_with_priority_brand_price_and_brand_stock(sto
     assert added.status_code == 303
     cart = client.get("/cart")
     assert "Marca prioritaria" in cart.text
-    assert "$12,75" in cart.text
-    assert "Bs. 11.271,00" in cart.text
+    assert "$15,75" in cart.text
+    assert "Bs. 13.923,00" in cart.text
     assert 'data-cart-quantity-form' in cart.text
     assert 'data-quantity-decrement' in cart.text
     assert 'data-quantity-increment' in cart.text
@@ -348,7 +368,8 @@ def test_catalog_floating_cart_shows_session_quantity_and_add_json_updates_it(st
         headers={"Accept": "application/json"},
     )
     assert updated.status_code == 200
-    assert updated.json() == {
+    result = updated.json()
+    assert {key: value for key, value in result.items() if key != "lines"} == {
         "cart_count": 4,
         "product_quantity": 4,
         "unit_price_usd": "8,50",
@@ -357,8 +378,21 @@ def test_catalog_floating_cart_shows_session_quantity_and_add_json_updates_it(st
         "line_total_ves": "30.056,00",
         "cart_total_usd": "34,00",
         "cart_total_ves": "30.056,00",
+        "candidate_wholesale_total_usd": "29,00",
+        "candidate_wholesale_total_ves": "25.636,00",
         "wholesale_applied": False,
     }
+    assert result["lines"] == [
+        {
+            "slug": "filtro-de-muestra",
+            "brand_id": 1,
+            "unit_price_usd": "8,50",
+            "unit_price_ves": "7.514,00",
+            "line_total_usd": "34,00",
+            "line_total_ves": "30.056,00",
+            "wholesale_applied": False,
+        }
+    ]
 
     refreshed_catalog = client.get("/")
     assert 'data-quantity="4"' in refreshed_catalog.text
@@ -650,7 +684,8 @@ def test_admin_can_manage_brands_and_cannot_delete_assigned_brand(store):
 
 
 def test_cart_uses_server_side_wholesale_pricing_and_requires_csrf(store):
-    client, _ = store
+    client, sessions = store
+    configure_wholesale_minimum(sessions, Decimal("43.50"))
     response = client.get("/products/filtro-de-muestra")
     token = csrf_from(response.text)
 
@@ -669,11 +704,79 @@ def test_cart_uses_server_side_wholesale_pricing_and_requires_csrf(store):
 
     cart = client.get("/cart")
     assert "$43,50" in cart.text
-    assert "Precio por cantidad aplicado" in cart.text
+    assert "Precio al mayor aplicado" in cart.text
+
+
+def test_wholesale_uses_wholesale_cart_total_and_ignores_quantity_minimum(store):
+    client, sessions = store
+    configure_wholesale_minimum(sessions, Decimal("16.00"))
+    with sessions() as db:
+        brand = db.scalar(select(Brand).where(Brand.marca_slug == "general"))
+        category = db.scalar(
+            select(Category).where(Category.categoria_slug == "mantenimiento")
+        )
+        assert brand is not None
+        product = Product(
+            producto_producto="Segundo producto",
+            producto_slug="segundo-producto",
+            producto_descripcion="Segundo artículo de prueba",
+            producto_activo=True,
+            categories=[category] if category is not None else [],
+            brand_options=[
+                ProductBrand(
+                    brand=brand,
+                    proma_precio_unitario=Decimal("9.50"),
+                    proma_precio_costo=Decimal("4.00"),
+                    proma_precio_mayor=Decimal("8.00"),
+                    proma_cantidad_min_mayor=20,
+                    proma_existencia=10,
+                )
+            ],
+        )
+        db.add(product)
+        db.commit()
+
+    token = csrf_from(client.get("/products/filtro-de-muestra").text)
+    client.post(
+        "/cart/items/filtro-de-muestra",
+        data={"csrf": token, "quantity": 1, "brand_id": 1},
+    )
+    client.post(
+        "/cart/items/segundo-producto",
+        data={"csrf": token, "quantity": 1, "brand_id": 1},
+    )
+
+    below_wholesale_total = client.post(
+        "/cart/items/filtro-de-muestra/update",
+        data={"csrf": token, "quantity": 1, "brand_id": 1},
+        headers={"accept": "application/json"},
+    )
+    assert below_wholesale_total.status_code == 200
+    assert below_wholesale_total.json()["cart_total_usd"] == "18,00"
+    assert (
+        below_wholesale_total.json()["candidate_wholesale_total_usd"] == "15,25"
+    )
+    assert all(
+        not line["wholesale_applied"]
+        for line in below_wholesale_total.json()["lines"]
+    )
+
+    configure_wholesale_minimum(sessions, Decimal("15.25"))
+    at_threshold = client.post(
+        "/cart/items/filtro-de-muestra/update",
+        data={"csrf": token, "quantity": 1, "brand_id": 1},
+        headers={"accept": "application/json"},
+    )
+    assert at_threshold.status_code == 200
+    assert at_threshold.json()["cart_total_usd"] == "15,25"
+    assert at_threshold.json()["candidate_wholesale_total_usd"] == "15,25"
+    assert len(at_threshold.json()["lines"]) == 2
+    assert all(line["wholesale_applied"] for line in at_threshold.json()["lines"])
 
 
 def test_order_snapshots_wholesale_price_and_reserves_stock(store):
     client, sessions = store
+    configure_wholesale_minimum(sessions, Decimal("43.50"))
     token = csrf_from(client.get("/products/filtro-de-muestra").text)
     client.post(
         "/cart/items/filtro-de-muestra",
@@ -879,7 +982,7 @@ def test_admin_login_product_edit_and_cancel_releases_reserved_stock(store):
         option = db.scalar(select(ProductBrand))
         assert option is not None
         assert option.proma_precio_costo == Decimal("6.40")
-        assert option.proma_cantidad_min_mayor == 5
+        assert option.proma_cantidad_min_mayor == 6
         assert option.proma_existencia == 40
         assert order is not None and order.orden_status == "cancelled"
 
@@ -1088,6 +1191,33 @@ def test_admin_can_manage_system_parameters(store):
         },
     )
     assert invalid_type.status_code == 422
+
+    invalid_wholesale_amount = client.post(
+        "/admin/parameters",
+        data={
+            "csrf": csrf_from(parameters_page.text),
+            "group": "MINMONMAYR",
+            "sequence": "1",
+            "name": "Wholesale minimum",
+            "value": "not-a-number",
+            "data_type": "NUMBER",
+        },
+    )
+    assert invalid_wholesale_amount.status_code == 422
+
+    valid_wholesale_amount = client.post(
+        "/admin/parameters",
+        data={
+            "csrf": csrf_from(parameters_page.text),
+            "group": "MINMONMAYR",
+            "sequence": "1",
+            "name": "Wholesale minimum",
+            "value": "51.25",
+            "data_type": "NUMBER",
+        },
+        follow_redirects=False,
+    )
+    assert valid_wholesale_amount.status_code == 303
 
     created = client.post(
         "/admin/parameters",

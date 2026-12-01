@@ -45,16 +45,38 @@ async function saveCartQuantity(form, quantity) {
     form.querySelector("[data-quantity-increment]").disabled =
       result.product_quantity >= maximum;
 
-    const line = form.closest("[data-cart-line]");
-    line.querySelector("[data-cart-unit-price]").textContent =
-      `$${result.unit_price_usd} / Bs. ${result.unit_price_ves} por unidad`;
-    line.querySelector("[data-line-total-usd]").textContent = `$${result.line_total_usd}`;
-    line.querySelector("[data-line-total-ves]").textContent = `Bs. ${result.line_total_ves}`;
-    line.querySelector("[data-wholesale-note]").hidden = !result.wholesale_applied;
+    for (const updatedLine of result.lines) {
+      const line = Array.from(document.querySelectorAll("[data-cart-line]")).find(
+        (candidate) =>
+          candidate.dataset.slug === updatedLine.slug &&
+          candidate.dataset.brandId === String(updatedLine.brand_id),
+      );
+      if (!line) {
+        continue;
+      }
+      line.querySelector("[data-cart-unit-price]").textContent =
+        `$${updatedLine.unit_price_usd} / Bs. ${updatedLine.unit_price_ves} por unidad`;
+      line.querySelector("[data-line-total-usd]").textContent =
+        `$${updatedLine.line_total_usd}`;
+      line.querySelector("[data-line-total-ves]").textContent =
+        `Bs. ${updatedLine.line_total_ves}`;
+      line.querySelector("[data-wholesale-note]").hidden =
+        !updatedLine.wholesale_applied;
+    }
     document.querySelector("[data-cart-total-usd]").textContent =
       `$${result.cart_total_usd}`;
     document.querySelector("[data-cart-total-ves]").textContent =
       `Bs. ${result.cart_total_ves}`;
+    const wholesaleCandidateUsd = document.querySelector(
+      "[data-wholesale-candidate-usd]",
+    );
+    const wholesaleCandidateVes = document.querySelector(
+      "[data-wholesale-candidate-ves]",
+    );
+    if (wholesaleCandidateUsd && wholesaleCandidateVes) {
+      wholesaleCandidateUsd.textContent = result.candidate_wholesale_total_usd;
+      wholesaleCandidateVes.textContent = result.candidate_wholesale_total_ves;
+    }
     document.querySelector(".site-nav .cart-count").textContent =
       String(result.cart_count);
     feedback.textContent = "Cantidad actualizada.";

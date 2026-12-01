@@ -27,9 +27,12 @@
     <aside class="order-summary">
       <p class="eyebrow">RESUMEN</p>
       {% for line in lines %}
-        <div class="summary-item"><span>{{ line.quantity }} × {{ line.product.producto_producto }}<small>Marca: {{ line.brand.marca_marca }}</small></span><strong>${{ money(line.total) }} / Bs. {{ bolivars(line.total, ves_rate) }}</strong></div>
+        <div class="summary-item"><span>{{ line.quantity }} × {{ line.product.producto_producto }}<small>Marca: {{ line.brand.marca_marca }}{% if line.wholesale_applied %} · Precio al mayor aplicado{% endif %}</small></span><strong>${{ money(line.total) }} / Bs. {{ bolivars(line.total, ves_rate) }}</strong></div>
       {% endfor %}
       <div class="summary-total"><span>Total</span><strong>${{ money(total) }} / Bs. {{ bolivars(total, ves_rate) }}</strong></div>
+      {% if wholesale_minimum_amount is not none %}
+        <p>El precio al mayor se activa si el total con precios mayoristas disponibles (y al detal en las demás líneas) alcanza ${{ money(wholesale_minimum_amount) }} (Bs. {{ bolivars(wholesale_minimum_amount, ves_rate) }}). Total evaluado: ${{ money(candidate_wholesale_total) }} (Bs. {{ bolivars(candidate_wholesale_total, ves_rate) }}).</p>
+      {% endif %}
       <p>Tasa aplicada al crear el pedido: {{ rate_format(ves_rate) }} Bs/USD.</p>
       <p>No se realizará ningún cobro en línea en esta etapa.</p>
     </aside>
