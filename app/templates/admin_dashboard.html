@@ -6,7 +6,7 @@
     <form action="/admin/logout" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button button-outline" type="submit">Cerrar sesión</button></form>
   </section>
   <nav class="admin-nav" aria-label="Administración">
-    <a href="/admin/products">Productos</a><a href="/admin/categories">Categorías</a><a href="/admin/brands">Marcas</a><a href="/admin/orders">Pedidos</a><a href="/admin/exchange-rate">Tasas USD/VES</a>
+    <a href="/admin/products">Productos</a><a href="/admin/categories">Categorías</a><a href="/admin/brands">Marcas</a><a href="/admin/orders">Pedidos</a><a href="/admin/exchange-rate">Tasas USD/VES</a><a href="/admin/parameters">Parámetros del sistema</a>
   </nav>
   <section class="dashboard-grid">
     <a class="dashboard-card" href="/admin/products"><span>Productos publicados</span><strong>{{ counts.products }}</strong></a>
@@ -15,5 +15,6 @@
     <a class="dashboard-card" href="/admin/brands"><span>Marcas</span><strong>{{ counts.brands }}</strong></a>
     <a class="dashboard-card" href="/admin/exchange-rate"><span>Tasa BCV (Bs/USD)</span><strong>{{ rate_format(ves_rate) }}</strong></a>
     <a class="dashboard-card" href="/admin/exchange-rate"><span>Tasa paralela (Bs/USD)</span><strong>{{ rate_format(parallel_rate) }}</strong></a>
+    <a class="dashboard-card" href="/admin/parameters"><span>Parámetros del sistema</span><strong>{{ counts.parameters }}</strong></a>
   </section>
 {% endblock %}

@@ -6,7 +6,16 @@ from PIL import Image
 from sqlalchemy import select
 
 from app.main import bolivars, money, rate_format
-from app.models import Brand, Category, ExchangeRate, Order, OrderItem, Product, ProductBrand
+from app.models import (
+    Brand,
+    Category,
+    ExchangeRate,
+    Order,
+    OrderItem,
+    Product,
+    ProductBrand,
+    SystemParameter,
+)
 from tests.conftest import csrf_from
 
 
@@ -1040,6 +1049,99 @@ def test_product_brand_prices_cannot_be_below_cost(store):
         assert option.proma_precio_costo == Decimal("10.00")
         assert option.proma_precio_unitario == Decimal("12.00")
         assert option.proma_precio_mayor == Decimal("11.00")
+
+
+def test_admin_can_manage_system_parameters(store):
+    client, sessions = store
+    assert client.get("/admin/parameters", follow_redirects=False).status_code == 303
+
+    login_page = client.get("/admin/login")
+    login = client.post(
+        "/admin/login",
+        data={
+            "csrf": csrf_from(login_page.text),
+            "username": "store-admin",
+            "password": "test-password-with-14-chars",
+        },
+        follow_redirects=False,
+    )
+    assert login.status_code == 303
+
+    dashboard = client.get("/admin")
+    assert 'href="/admin/parameters"' in dashboard.text
+    parameters_page = client.get("/admin/parameters")
+    assert "Parámetros del sistema" in parameters_page.text
+    assert all(
+        data_type in parameters_page.text
+        for data_type in ("NUMBER", "STRING", "DATETIME", "BOOLEAN")
+    )
+
+    invalid_type = client.post(
+        "/admin/parameters",
+        data={
+            "csrf": csrf_from(parameters_page.text),
+            "group": "GENERAL",
+            "name": "timeout",
+            "value": "30",
+            "data_type": "INVALID",
+        },
+    )
+    assert invalid_type.status_code == 422
+
+    created = client.post(
+        "/admin/parameters",
+        data={
+            "csrf": csrf_from(parameters_page.text),
+            "group": "GENERAL",
+            "name": "timeout",
+            "value": "30",
+            "data_type": "NUMBER",
+        },
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+    with sessions() as db:
+        parameter = db.scalar(
+            select(SystemParameter).where(
+                SystemParameter.parametro_parametro == "timeout"
+            )
+        )
+        assert parameter is not None
+        assert parameter.parametro_grupo == "GENERAL"
+        assert parameter.parametro_valor == "30"
+        assert parameter.parametro_tipodato == "NUMBER"
+        parameter_id = parameter.parametro_id
+
+    parameters_page = client.get("/admin/parameters")
+    edited = client.post(
+        f"/admin/parameters/{parameter_id}/edit",
+        data={
+            "csrf": csrf_from(parameters_page.text),
+            "group": "GLOBAL",
+            "name": "enabled",
+            "value": "true",
+            "data_type": "BOOLEAN",
+        },
+        follow_redirects=False,
+    )
+    assert edited.status_code == 303
+    with sessions() as db:
+        parameter = db.get(SystemParameter, parameter_id)
+        assert parameter is not None
+        assert parameter.parametro_grupo == "GLOBAL"
+        assert parameter.parametro_parametro == "enabled"
+        assert parameter.parametro_valor == "true"
+        assert parameter.parametro_tipodato == "BOOLEAN"
+
+    parameters_page = client.get("/admin/parameters")
+    deleted = client.post(
+        f"/admin/parameters/{parameter_id}/delete",
+        data={"csrf": csrf_from(parameters_page.text)},
+        follow_redirects=False,
+    )
+    assert deleted.status_code == 303
+    with sessions() as db:
+        assert db.get(SystemParameter, parameter_id) is None
 
 
 def test_admin_can_edit_and_delete_unused_categories(store):

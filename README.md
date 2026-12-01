@@ -96,6 +96,10 @@ presentan con punto para miles, coma para decimales y
 el símbolo de moneda antes de la cifra (por ejemplo, `$1.234,56` y
 `Bs. 1.091.351,04`).
 
+Los parámetros generales del sistema se administran desde `/admin/parameters`.
+Cada registro identifica su grupo, nombre, valor opcional y tipo de dato
+(`NUMBER`, `STRING`, `DATETIME` o `BOOLEAN`).
+
 La búsqueda del catálogo comienza a partir del tercer carácter, ignora
 partículas frecuentes como «de», «para» y «con», no distingue vocales
 acentuadas y trata guiones, barras, asteriscos y espacios como separadores

@@ -226,12 +226,19 @@ td small { margin-top: 4px; color: var(--ink-soft); }
 .category-admin-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 14px; }
 .category-admin-card form:first-child { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(120px, auto) auto; align-items: end; gap: 10px; }
 .category-admin-field { min-width: 0; display: grid; gap: 6px; }
+.parameter-admin-list { display: grid; gap: 12px; }
+.parameter-admin-card { display: grid; gap: 12px; }
+.parameter-form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: 12px; }
+.parameter-form-grid > div { min-width: 0; display: grid; gap: 6px; }
+.parameter-create-form { margin-bottom: 20px; }
+.parameter-create-form h2 { margin-bottom: 14px; }
 .site-footer { min-height: 82px; padding: 20px clamp(20px, 6vw, 88px); display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: 11px; }
 .sr-only { width: 1px; height: 1px; position: absolute; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 
 @media (max-width: 980px) {
   .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .brand-option-details .brand-pricing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .parameter-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cart-line { grid-template-columns: minmax(0, 1fr) auto; }
   .cart-line-total { grid-column: 1; }
   .cart-line > form:last-child { grid-column: 2; grid-row: 2; justify-self: end; }
@@ -278,6 +285,7 @@ td small { margin-top: 4px; color: var(--ink-soft); }
   .brand-admin-card form:first-child { grid-template-columns: 1fr; }
   .category-admin-card { grid-template-columns: 1fr; }
   .category-admin-card form:first-child { grid-template-columns: 1fr; }
+  .parameter-form-grid { grid-template-columns: 1fr; }
   .brand-option-details .brand-pricing-grid { grid-template-columns: 1fr; }
   .site-footer { gap: 12px; align-items: start; flex-direction: column; }
 }

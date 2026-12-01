@@ -159,6 +159,21 @@ nuevos pedidos; la tasa paralela se guarda para consulta administrativa.
 | `tasa_usd_ves_paralela` | `NUMERIC(16, 6)` | No | `ck_exchange_rate_parallel_positive` | Tasa paralela en bolívares por USD; debe ser mayor que cero. |
 | `updated_at` | `TIMESTAMP WITH TIME ZONE` | No | — | Última actualización de la tasa. |
 
+### `drr_tparametro`
+
+Parámetros administrables del sistema. El tipo de dato se restringe a
+`NUMBER`, `STRING`, `DATETIME` o `BOOLEAN`; el valor se almacena como texto y
+puede ser nulo.
+
+| Columna | Tipo PostgreSQL | Nulo | Claves / restricciones | Descripción |
+|---|---|---:|---|---|
+| `parametro_id` | `INTEGER` | No | PK | Identificador autogenerado. |
+| `parametro_grupo` | `VARCHAR(10)` | No | — | Grupo lógico del parámetro. |
+| `parametro_parametro` | `VARCHAR(30)` | No | — | Nombre del parámetro. |
+| `parametro_valor` | `VARCHAR(100)` | Sí | — | Valor del parámetro en formato texto. |
+| `parametro_tipodato` | `VARCHAR(12)` | No | `ck_system_parameter_data_type` | Tipo: `NUMBER`, `STRING`, `DATETIME` o `BOOLEAN`. |
+| `updated_at` | `TIMESTAMP WITH TIME ZONE` | No | — | Fecha de actualización en UTC, asignada por la aplicación. |
+
 ### `drr_torder_items` (antes `order_items`)
 
 Detalle de productos y precios guardados para cada pedido.
@@ -239,3 +254,6 @@ La migración
 [`migrations/versions/0013_parallel_rate.py`](../migrations/versions/0013_parallel_rate.py)
 agrega `tasa_usd_ves_paralela` e inicializa las filas existentes con la tasa BCV
 actual para preservar una configuración válida.
+La migración
+[`migrations/versions/0014_system_parameters.py`](../migrations/versions/0014_system_parameters.py)
+crea `drr_tparametro` y restringe los tipos de dato permitidos.

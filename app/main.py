@@ -29,6 +29,7 @@ from app.models import (
     OrderItem,
     Product,
     ProductBrand,
+    SystemParameter,
 )
 from app.pricing import line_total, unit_price
 from app.security import (
@@ -46,6 +47,7 @@ from app.slugs import slugify
 templates = Jinja2Templates(directory="app/templates")
 logger = logging.getLogger(__name__)
 STATUSES = {"pending", "confirmed", "fulfilled", "cancelled"}
+SYSTEM_PARAMETER_TYPES = {"NUMBER", "STRING", "DATETIME", "BOOLEAN"}
 DELIVERY_METHODS = {"pickup", "shipping"}
 MAX_CART_LINES = 12
 MAX_LINE_QUANTITY = 99
@@ -850,6 +852,10 @@ def create_app(
             or 0,
             "categories": db.scalar(select(func.count()).select_from(Category)) or 0,
             "brands": db.scalar(select(func.count()).select_from(Brand)) or 0,
+            "parameters": db.scalar(
+                select(func.count()).select_from(SystemParameter)
+            )
+            or 0,
         }
         return templates.TemplateResponse(
             request=request,
@@ -1493,6 +1499,129 @@ def create_app(
             db.rollback()
             raise HTTPException(status_code=409, detail="Category is still in use") from None
         return RedirectResponse("/admin/categories", status_code=status.HTTP_303_SEE_OTHER)
+
+    @application.get("/admin/parameters", response_class=HTMLResponse)
+    def admin_parameters(request: Request, db: Session = Depends(db_dependency)):
+        current_admin(request, db)
+        parameters = db.scalars(
+            select(SystemParameter).order_by(
+                SystemParameter.parametro_grupo,
+                SystemParameter.parametro_parametro,
+                SystemParameter.parametro_id,
+            )
+        ).all()
+        return templates.TemplateResponse(
+            request=request,
+            name="admin_parameters.html",
+            context=base_context(
+                request,
+                configured,
+                parameters=parameters,
+                parameter_types=sorted(SYSTEM_PARAMETER_TYPES),
+            ),
+        )
+
+    def validate_system_parameter(
+        group: str,
+        name: str,
+        data_type: str,
+    ) -> tuple[str, str, str]:
+        group = group.strip()
+        name = name.strip()
+        data_type = data_type.strip().upper()
+        if not group or len(group) > 10:
+            raise HTTPException(
+                status_code=422,
+                detail="El grupo debe tener entre 1 y 10 caracteres.",
+            )
+        if not name or len(name) > 30:
+            raise HTTPException(
+                status_code=422,
+                detail="El parámetro debe tener entre 1 y 30 caracteres.",
+            )
+        if data_type not in SYSTEM_PARAMETER_TYPES:
+            raise HTTPException(status_code=422, detail="Tipo de dato no válido.")
+        return group, name, data_type
+
+    @application.post("/admin/parameters")
+    def create_system_parameter(
+        request: Request,
+        csrf: str = Form(),
+        group: str = Form(),
+        name: str = Form(),
+        value: str = Form(""),
+        data_type: str = Form(),
+        db: Session = Depends(db_dependency),
+    ):
+        current_admin(request, db)
+        verify_csrf(request, csrf)
+        group, name, data_type = validate_system_parameter(group, name, data_type)
+        if len(value) > 100:
+            raise HTTPException(
+                status_code=422,
+                detail="El valor no puede superar 100 caracteres.",
+            )
+        db.add(
+            SystemParameter(
+                parametro_grupo=group,
+                parametro_parametro=name,
+                parametro_valor=value or None,
+                parametro_tipodato=data_type,
+            )
+        )
+        db.commit()
+        return RedirectResponse(
+            "/admin/parameters", status_code=status.HTTP_303_SEE_OTHER
+        )
+
+    @application.post("/admin/parameters/{parameter_id}/edit")
+    def edit_system_parameter(
+        request: Request,
+        parameter_id: int,
+        csrf: str = Form(),
+        group: str = Form(),
+        name: str = Form(),
+        value: str = Form(""),
+        data_type: str = Form(),
+        db: Session = Depends(db_dependency),
+    ):
+        current_admin(request, db)
+        verify_csrf(request, csrf)
+        parameter = db.get(SystemParameter, parameter_id)
+        if parameter is None:
+            raise HTTPException(status_code=404, detail="Parameter not found")
+        group, name, data_type = validate_system_parameter(group, name, data_type)
+        if len(value) > 100:
+            raise HTTPException(
+                status_code=422,
+                detail="El valor no puede superar 100 caracteres.",
+            )
+        parameter.parametro_grupo = group
+        parameter.parametro_parametro = name
+        parameter.parametro_valor = value or None
+        parameter.parametro_tipodato = data_type
+        db.commit()
+        return RedirectResponse(
+            "/admin/parameters", status_code=status.HTTP_303_SEE_OTHER
+        )
+
+    @application.post("/admin/parameters/{parameter_id}/delete")
+    def delete_system_parameter(
+        request: Request,
+        parameter_id: int,
+        csrf: str = Form(),
+        db: Session = Depends(db_dependency),
+    ):
+        current_admin(request, db)
+        verify_csrf(request, csrf)
+        parameter = db.get(SystemParameter, parameter_id)
+        if parameter is None:
+            raise HTTPException(status_code=404, detail="Parameter not found")
+        db.delete(parameter)
+        db.commit()
+        return RedirectResponse(
+            "/admin/parameters", status_code=status.HTTP_303_SEE_OTHER
+        )
 
     @application.get("/admin/brands", response_class=HTMLResponse)
     def admin_brands(request: Request, db: Session = Depends(db_dependency)):

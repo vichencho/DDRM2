@@ -41,7 +41,7 @@
    - Sistema de pedidos con seguimiento único
 
 3. **Panel de administración completo**
-   - CRUD de productos, categorías, marcas
+   - CRUD de productos, categorías, marcas y parámetros del sistema
    - Gestión de tasas BCV y paralela (USD ↔ VES)
    - Administración de pedidos (estados: pending, confirmed, fulfilled, cancelled)
 
@@ -62,6 +62,7 @@ El modelo incluye:
 - **Marcas** (`drr_tmarca`) con relación muchos-a-muchos a productos
 - **Pedidos** (`drr_torden`) con ítems detallados
 - **Tasas de cambio** (`drr_ttasa_cambio`): tasas BCV y paralela; la tasa BCV se usa para la conversión monetaria
+- **Parámetros del sistema** (`drr_tparametro`) con valor opcional y tipo NUMBER, STRING, DATETIME o BOOLEAN
 - **Usuarios administradores** (`drr_tadmin_users`)
 
 ## **Entornos de despliegue**

@@ -6,7 +6,7 @@
 **Descripción**: Sistema de comercio electrónico B2B para gestión de catálogo de productos y pedidos, diseñado para ventas al detal y al mayor
 **Stack Tecnológico**: FastAPI + Python + PostgreSQL + Docker
 **Estado**: Proyecto activo con estructura completa
-**Versión del Documento**: 1.1
+**Versión del Documento**: 1.2
 
 ### Política de Actualización del Documento Steering
 
@@ -97,6 +97,10 @@ DDRM/
 6. **Tasas de Cambio** (`drr_ttasa_cambio`)
    - Tasas BCV y paralela en VES por USD
    - La conversión pública y los pedidos usan la tasa BCV
+
+7. **Parámetros del Sistema** (`drr_tparametro`)
+   - Administración de grupo, nombre, valor opcional y tipo de dato
+   - Tipos admitidos: NUMBER, STRING, DATETIME y BOOLEAN
 
 ### Características del Modelo
 - Precios almacenados en USD
@@ -261,6 +265,13 @@ docker compose -f compose.yaml -f compose.production.yaml up --build -d
   - Campo de búsqueda integrado en el panel de administración
   - Estilos CSS actualizados para el formulario de búsqueda
   - Mantenimiento de consistencia con la funcionalidad existente del catálogo
+
+### Versión 1.2 (Diciembre 2026)
+- **Nueva funcionalidad**: Módulo administrativo para parámetros del sistema
+- **Detalles**:
+  - Tabla `drr_tparametro` con grupo, nombre, valor opcional, tipo de dato y fecha de actualización
+  - Tipos restringidos a NUMBER, STRING, DATETIME y BOOLEAN
+  - Operaciones administrativas de creación, edición y eliminación protegidas por sesión y CSRF
 
 ### Versión 1.0 (Octubre 2026)
 - **Creación inicial**: Documento steering completo basado en análisis de la estructura del proyecto DDRM

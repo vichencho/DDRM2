@@ -189,6 +189,25 @@ class ExchangeRate(Base):
     )
 
 
+class SystemParameter(Base):
+    __tablename__ = "drr_tparametro"
+    __table_args__ = (
+        CheckConstraint(
+            "parametro_tipodato IN ('NUMBER', 'STRING', 'DATETIME', 'BOOLEAN')",
+            name="ck_system_parameter_data_type",
+        ),
+    )
+
+    parametro_id: Mapped[int] = mapped_column(primary_key=True)
+    parametro_grupo: Mapped[str] = mapped_column(String(10), nullable=False)
+    parametro_parametro: Mapped[str] = mapped_column(String(30), nullable=False)
+    parametro_valor: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    parametro_tipodato: Mapped[str] = mapped_column(String(12), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+
 class Order(Base):
     __tablename__ = "drr_torden"
     __table_args__ = (
