@@ -95,8 +95,8 @@ DDRM/
    - Estados: pending, confirmed, fulfilled, cancelled
 
 6. **Tasas de Cambio** (`drr_ttasa_cambio`)
-   - Conversión USD ↔ VES
-   - Histórico de tasas
+   - Tasas BCV y paralela en VES por USD
+   - La conversión pública y los pedidos usan la tasa BCV
 
 ### Características del Modelo
 - Precios almacenados en USD
@@ -115,7 +115,7 @@ DDRM/
 
 ### Sistema de Precios
 1. **Almacenamiento**: Precios en USD
-2. **Conversión**: Tasa de cambio configurable
+2. **Conversión**: Tasa BCV configurable; la tasa paralela se registra para consulta
 3. **Formato**: Punto para miles, coma para decimales
 4. **Mayoristas**: Reglas basadas en cantidad
 5. **Múltiples marcas**: Precios específicos por marca

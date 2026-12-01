@@ -1,18 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Tasa USD/VES | {{ store_name }}{% endblock %}
+{% block title %}Tasas de cambio USD/VES | {{ store_name }}{% endblock %}
 {% block content %}
   <section class="page-heading admin-heading">
-    <div><p class="eyebrow">CONFIGURACIÓN</p><h1>Tasa de cambio</h1></div>
+    <div><p class="eyebrow">CONFIGURACIÓN</p><h1>Tasas de cambio</h1></div>
     <a class="button button-outline" href="/admin">Volver al panel</a>
   </section>
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-  {% if request.query_params.get("updated") %}<p role="status">Tasa actualizada correctamente.</p>{% endif %}
+  {% if request.query_params.get("updated") %}<p role="status">Tasas actualizadas correctamente.</p>{% endif %}
   <form class="form-card exchange-rate-form" action="/admin/exchange-rate" method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <p>La tasa se expresa en bolívares (VES) por cada dólar estadounidense. Los pedidos nuevos guardarán la tasa vigente al momento de crearse.</p>
-    <label for="exchange-rate">Tasa (Bs por 1 USD)</label>
-    <input id="exchange-rate" name="rate" type="number" min="0.000001" max="9999999999.999999" step="0.000001" value="{{ '%.6f'|format(ves_rate) }}" required>
-    <p class="field-hint">Tasa actual: {{ rate_format(ves_rate) }} Bs/USD. Los importes equivalentes en bolívares se redondean a 2 decimales.</p>
-    <button class="button button-primary" type="submit">Guardar tasa</button>
+    <p>Registra las tasas en bolívares (VES) por cada dólar estadounidense. La tasa BCV sigue siendo la utilizada para mostrar equivalencias y guardar nuevos pedidos.</p>
+    <label for="exchange-rate">Tasa (Bs por 1 USD) BCV</label>
+    <input id="exchange-rate" name="rate" type="number" min="0.000001" max="9999999999.999999" step="0.000001" value="{{ rate_value if rate_value is not none else '%.6f'|format(ves_rate) }}" required>
+    <p class="field-hint">Tasa BCV actual: {{ rate_format(ves_rate) }} Bs/USD.</p>
+    <label for="parallel-exchange-rate">Tasa (Bs por 1 USD) Paralela</label>
+    <input id="parallel-exchange-rate" name="parallel_rate" type="number" min="0.000001" max="9999999999.999999" step="0.000001" value="{{ parallel_rate_value if parallel_rate_value is not none else '%.6f'|format(parallel_rate) }}" required>
+    <p class="field-hint">Tasa paralela actual: {{ rate_format(parallel_rate) }} Bs/USD.</p>
+    <p class="field-hint">Los importes equivalentes en bolívares se redondean a 2 decimales.</p>
+    <button class="button button-primary" type="submit">Guardar tasas</button>
   </form>
 {% endblock %}

@@ -889,14 +889,32 @@ def test_admin_updates_exchange_rate_and_customer_sees_both_currencies(store):
     )
     assert login.status_code == 303
 
+    dashboard = client.get("/admin")
+    assert "Tasas USD/VES" in dashboard.text
+    assert "Tasa BCV (Bs/USD)" in dashboard.text
+    assert "Tasa paralela (Bs/USD)" in dashboard.text
+
     rate_page = client.get("/admin/exchange-rate")
     assert "884,000000" in rate_page.text
+    assert "1.000,000000" in rate_page.text
+    assert "Tasas de cambio" in rate_page.text
+    assert "Tasa (Bs por 1 USD) BCV" in rate_page.text
+    assert "Tasa (Bs por 1 USD) Paralela" in rate_page.text
     updated = client.post(
         "/admin/exchange-rate",
-        data={"csrf": csrf_from(rate_page.text), "rate": "900.125000"},
+        data={
+            "csrf": csrf_from(rate_page.text),
+            "rate": "900.125000",
+            "parallel_rate": "1200.500000",
+        },
         follow_redirects=False,
     )
     assert updated.status_code == 303
+    with store[1]() as db:
+        rates = db.get(ExchangeRate, 1)
+        assert rates is not None
+        assert rates.tasa_usd_ves == Decimal("900.125000")
+        assert rates.tasa_usd_ves_paralela == Decimal("1200.500000")
 
     detail = client.get("/products/filtro-de-muestra")
     assert "$8,50" in detail.text
@@ -905,11 +923,32 @@ def test_admin_updates_exchange_rate_and_customer_sees_both_currencies(store):
     invalid_page = client.get("/admin/exchange-rate")
     invalid = client.post(
         "/admin/exchange-rate",
-        data={"csrf": csrf_from(invalid_page.text), "rate": "0"},
+        data={
+            "csrf": csrf_from(invalid_page.text),
+            "rate": "0",
+            "parallel_rate": "1200.500000",
+        },
         follow_redirects=False,
     )
     assert invalid.status_code == 422
-    assert "mayor que cero" in invalid.text
+    assert "mayores que cero" in invalid.text
+
+    invalid_parallel_page = client.get("/admin/exchange-rate")
+    invalid_parallel = client.post(
+        "/admin/exchange-rate",
+        data={
+            "csrf": csrf_from(invalid_parallel_page.text),
+            "rate": "910.000000",
+            "parallel_rate": "0",
+        },
+        follow_redirects=False,
+    )
+    assert invalid_parallel.status_code == 422
+    with store[1]() as db:
+        rates = db.get(ExchangeRate, 1)
+        assert rates is not None
+        assert rates.tasa_usd_ves == Decimal("900.125000")
+        assert rates.tasa_usd_ves_paralela == Decimal("1200.500000")
 
 
 def test_tracking_token_does_not_expose_order_without_high_entropy_token(store):

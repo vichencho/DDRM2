@@ -173,10 +173,17 @@ class ExchangeRate(Base):
     __tablename__ = "drr_ttasa_cambio"
     __table_args__ = (
         CheckConstraint("tasa_usd_ves > 0", name="ck_exchange_rate_positive"),
+        CheckConstraint(
+            "tasa_usd_ves_paralela > 0",
+            name="ck_exchange_rate_parallel_positive",
+        ),
     )
 
     tasa_id: Mapped[int] = mapped_column(primary_key=True)
     tasa_usd_ves: Mapped[Decimal] = mapped_column(Numeric(16, 6), nullable=False)
+    tasa_usd_ves_paralela: Mapped[Decimal] = mapped_column(
+        Numeric(16, 6), nullable=False
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
     )

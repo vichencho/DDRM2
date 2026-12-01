@@ -42,12 +42,12 @@
 
 3. **Panel de administración completo**
    - CRUD de productos, categorías, marcas
-   - Gestión de tasas de cambio (USD ↔ VES)
+   - Gestión de tasas BCV y paralela (USD ↔ VES)
    - Administración de pedidos (estados: pending, confirmed, fulfilled, cancelled)
 
 4. **Internacionalización monetaria**
    - Precios almacenados en USD
-   - Conversión automática a bolívares (VES) usando tasa configurable
+   - Conversión automática a bolívares (VES) usando la tasa BCV configurable
    - Formateo regional (punto para miles, coma para decimales)
 
 5. **Búsqueda inteligente**
@@ -61,7 +61,7 @@ El modelo incluye:
 - **Categorías** (`drr_tcategoria`) para organización
 - **Marcas** (`drr_tmarca`) con relación muchos-a-muchos a productos
 - **Pedidos** (`drr_torden`) con ítems detallados
-- **Tasas de cambio** (`drr_ttasa_cambio`) para conversión monetaria
+- **Tasas de cambio** (`drr_ttasa_cambio`): tasas BCV y paralela; la tasa BCV se usa para la conversión monetaria
 - **Usuarios administradores** (`drr_tadmin_users`)
 
 ## **Entornos de despliegue**

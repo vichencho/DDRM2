@@ -86,12 +86,13 @@ migran a la marca «General».
 El checkout registra el pedido y ofrece una opción de contacto por WhatsApp
 cuando se configura `WHATSAPP_PHONE`. Aún no se procesan pagos en línea.
 
-Los precios se almacenan en USD. El catálogo, el detalle, el carrito, el checkout
-y los comprobantes muestran también su equivalente en bolívares (VES), calculado
-con una tasa manual administrada en `/admin/exchange-rate`. La tasa inicial es
-`884.000000` Bs/USD; el administrador puede actualizarla. Cada pedido conserva
-la tasa vigente al momento de registrarse para que los importes históricos no
-cambien. Los importes se presentan con punto para miles, coma para decimales y
+Los precios se almacenan en USD. En `/admin/exchange-rate` se administran las
+tasas BCV y paralela en bolívares por USD. La tasa BCV inicial es `884.000000`
+Bs/USD y se sigue usando para las equivalencias del catálogo y los pedidos. La
+tasa paralela se almacena y se muestra en el panel para consulta; no interviene
+en los cálculos actuales. Cada pedido conserva la tasa BCV vigente al momento de
+registrarse para que los importes históricos no cambien. Los importes se
+presentan con punto para miles, coma para decimales y
 el símbolo de moneda antes de la cifra (por ejemplo, `$1.234,56` y
 `Bs. 1.091.351,04`).
 

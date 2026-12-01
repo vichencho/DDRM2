@@ -66,7 +66,11 @@ def store(tmp_path):
             username="store-admin",
             password_hash=hash_password("test-password-with-14-chars"),
         )
-        exchange_rate = ExchangeRate(tasa_id=1, tasa_usd_ves=Decimal("884.000000"))
+        exchange_rate = ExchangeRate(
+            tasa_id=1,
+            tasa_usd_ves=Decimal("884.000000"),
+            tasa_usd_ves_paralela=Decimal("1000.000000"),
+        )
         db.add_all([category, brand, product, admin, exchange_rate])
         db.commit()
     settings = Settings(

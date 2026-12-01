@@ -858,6 +858,7 @@ def create_app(
                 request,
                 configured,
                 ves_rate=current_exchange_rate(db),
+                parallel_rate=db.get(ExchangeRate, 1).tasa_usd_ves_paralela,
                 counts=counts,
             ),
         )
@@ -867,14 +868,21 @@ def create_app(
         request: Request, db: Session = Depends(db_dependency)
     ):
         current_admin(request, db)
-        rate = current_exchange_rate(db)
+        exchange_rate = db.get(ExchangeRate, 1)
+        if exchange_rate is None:
+            raise HTTPException(
+                status_code=503, detail="The USD/VES exchange rates are not configured"
+            )
         return templates.TemplateResponse(
             request=request,
             name="admin_exchange_rate.html",
             context=base_context(
                 request,
                 configured,
-                ves_rate=rate,
+                ves_rate=exchange_rate.tasa_usd_ves,
+                parallel_rate=exchange_rate.tasa_usd_ves_paralela,
+                rate_value=None,
+                parallel_rate_value=None,
                 error=None,
                 notice=None,
             ),
@@ -887,34 +895,52 @@ def create_app(
         current_admin(request, db)
         form = await request.form()
         verify_csrf(request, str(form.get("csrf", "")))
+        exchange_rate = db.get(ExchangeRate, 1, with_for_update=True)
+        if exchange_rate is None:
+            raise HTTPException(
+                status_code=503, detail="The USD/VES exchange rates are not configured"
+            )
+        rate_value = str(form.get("rate", "")).strip()
+        parallel_rate_value = str(
+            form.get(
+                "parallel_rate",
+                exchange_rate.tasa_usd_ves_paralela,
+            )
+        ).strip()
         try:
-            rate = Decimal(str(form.get("rate", "")).strip())
+            rate = Decimal(rate_value)
         except InvalidOperation:
             rate = Decimal("NaN")
-        if (
-            not rate.is_finite()
-            or rate <= 0
-            or rate > Decimal("9999999999.999999")
-        ):
+        try:
+            parallel_rate = Decimal(parallel_rate_value)
+        except InvalidOperation:
+            parallel_rate = Decimal("NaN")
+        valid_rates = all(
+            value.is_finite()
+            and value > 0
+            and value <= Decimal("9999999999.999999")
+            for value in (rate, parallel_rate)
+        )
+        if not valid_rates:
             return templates.TemplateResponse(
                 request=request,
                 name="admin_exchange_rate.html",
                 context=base_context(
                     request,
                     configured,
-                    ves_rate=current_exchange_rate(db),
-                    error="Indica una tasa mayor que cero con hasta 6 decimales.",
+                    ves_rate=exchange_rate.tasa_usd_ves,
+                    parallel_rate=exchange_rate.tasa_usd_ves_paralela,
+                    rate_value=rate_value,
+                    parallel_rate_value=parallel_rate_value,
+                    error="Indica ambas tasas mayores que cero con hasta 6 decimales.",
                     notice=None,
                 ),
                 status_code=422,
             )
-        rate = rate.quantize(Decimal("0.000001"))
-        exchange_rate = db.get(ExchangeRate, 1, with_for_update=True)
-        if exchange_rate is None:
-            raise HTTPException(
-                status_code=503, detail="The USD/VES exchange rate is not configured"
-            )
-        exchange_rate.tasa_usd_ves = rate
+        exchange_rate.tasa_usd_ves = rate.quantize(Decimal("0.000001"))
+        exchange_rate.tasa_usd_ves_paralela = parallel_rate.quantize(
+            Decimal("0.000001")
+        )
         db.commit()
         return RedirectResponse(
             "/admin/exchange-rate?updated=1",

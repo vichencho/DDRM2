@@ -147,13 +147,16 @@ Pedidos y datos de contacto y entrega asociados.
 
 ### `drr_ttasa_cambio`
 
-Configuración singleton de la tasa vigente, mantenida manualmente por los
-administradores desde `/admin/exchange-rate`.
+Configuración singleton de las tasas BCV y paralela, mantenida manualmente por
+los administradores desde `/admin/exchange-rate`. La aplicación sigue usando
+`tasa_usd_ves` (BCV) para conversiones públicas y para fijar la tasa de los
+nuevos pedidos; la tasa paralela se guarda para consulta administrativa.
 
 | Columna | Tipo PostgreSQL | Nulo | Claves / restricciones | Descripción |
 |---|---|---:|---|---|
 | `tasa_id` | `INTEGER` | No | PK; la aplicación usa el registro `1` | Identificador singleton. |
-| `tasa_usd_ves` | `NUMERIC(16, 6)` | No | `ck_exchange_rate_positive` | Bolívares por USD; debe ser mayor que cero. |
+| `tasa_usd_ves` | `NUMERIC(16, 6)` | No | `ck_exchange_rate_positive` | Tasa BCV en bolívares por USD; debe ser mayor que cero. |
+| `tasa_usd_ves_paralela` | `NUMERIC(16, 6)` | No | `ck_exchange_rate_parallel_positive` | Tasa paralela en bolívares por USD; debe ser mayor que cero. |
 | `updated_at` | `TIMESTAMP WITH TIME ZONE` | No | — | Última actualización de la tasa. |
 
 ### `drr_torder_items` (antes `order_items`)
@@ -182,7 +185,8 @@ Detalle de productos y precios guardados para cada pedido.
   histórica del pedido.
 - El inventario se reserva y se devuelve por combinación producto/marca.
 - Los precios permanecen almacenados en USD. Los equivalentes en bolívares se
-  calculan con `drr_ttasa_cambio.tasa_usd_ves` y se redondean a dos decimales.
+  calculan con la tasa BCV `drr_ttasa_cambio.tasa_usd_ves` y se redondean a dos
+  decimales; `tasa_usd_ves_paralela` se mantiene para consulta administrativa.
 - Cada pedido conserva la tasa de cambio vigente al crearse; cambios posteriores
   no modifican los importes en bolívares de pedidos anteriores.
 - El catálogo muestra una sola tarjeta por producto. El precio visible es el
@@ -231,3 +235,7 @@ La migración
 [`migrations/versions/0012_add_product_brand_cost_price.py`](../migrations/versions/0012_add_product_brand_cost_price.py)
 agrega `proma_precio_costo` a `drr_tproducto_marca`, inicializa las opciones
 existentes en `0.00` y establece una restricción de precio no negativo.
+La migración
+[`migrations/versions/0013_parallel_rate.py`](../migrations/versions/0013_parallel_rate.py)
+agrega `tasa_usd_ves_paralela` e inicializa las filas existentes con la tasa BCV
+actual para preservar una configuración válida.
