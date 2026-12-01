@@ -6,7 +6,7 @@ from PIL import Image
 from sqlalchemy import select
 
 from app.main import bolivars, money, rate_format
-from app.models import Brand, ExchangeRate, Order, OrderItem, Product, ProductBrand
+from app.models import Brand, Category, ExchangeRate, Order, OrderItem, Product, ProductBrand
 from tests.conftest import csrf_from
 
 
@@ -914,3 +914,76 @@ def test_tracking_token_does_not_expose_order_without_high_entropy_token(store):
     client, _ = store
 
     assert client.get("/orders/not-a-valid-token").status_code == 404
+
+
+def test_admin_can_edit_and_delete_unused_categories(store):
+    client, sessions = store
+    login_page = client.get("/admin/login")
+    login = client.post(
+        "/admin/login",
+        data={
+            "csrf": csrf_from(login_page.text),
+            "username": "store-admin",
+            "password": "test-password-with-14-chars",
+        },
+        follow_redirects=False,
+    )
+    assert login.status_code == 303
+
+    categories_page = client.get("/admin/categories")
+    category_id = 1
+    edited = client.post(
+        f"/admin/categories/{category_id}/edit",
+        data={
+            "csrf": csrf_from(categories_page.text),
+            "name": "Repuestos",
+            "order": "3",
+        },
+        follow_redirects=False,
+    )
+    assert edited.status_code == 303
+
+    with sessions() as db:
+        category = db.get(Category, category_id)
+        assert category is not None
+        assert category.categoria_categoria == "Repuestos"
+        assert category.categoria_slug == "repuestos"
+        assert category.categoria_orden == 3
+
+    categories_page = client.get("/admin/categories")
+    denied = client.post(
+        f"/admin/categories/{category_id}/delete",
+        data={"csrf": csrf_from(categories_page.text)},
+        follow_redirects=False,
+    )
+    assert denied.status_code == 409
+    assert "asignada a productos" in denied.text
+
+    unused_page = client.get("/admin/categories")
+    created = client.post(
+        "/admin/categories",
+        data={
+            "csrf": csrf_from(unused_page.text),
+            "name": "Sin uso",
+        },
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+
+    with sessions() as db:
+        unused = db.scalar(
+            select(Category).where(Category.categoria_slug == "sin-uso")
+        )
+        assert unused is not None
+        unused_id = unused.categoria_id
+
+    unused_page = client.get("/admin/categories")
+    deleted = client.post(
+        f"/admin/categories/{unused_id}/delete",
+        data={"csrf": csrf_from(unused_page.text)},
+        follow_redirects=False,
+    )
+    assert deleted.status_code == 303
+
+    with sessions() as db:
+        assert db.get(Category, unused_id) is None

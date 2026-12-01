@@ -1382,6 +1382,77 @@ def create_app(
             raise HTTPException(status_code=409, detail="Category already exists") from None
         return RedirectResponse("/admin/categories", status_code=status.HTTP_303_SEE_OTHER)
 
+    @application.post("/admin/categories/{category_id}/edit")
+    def edit_category(
+        request: Request,
+        category_id: int,
+        csrf: str = Form(),
+        name: str = Form(),
+        order: int = Form(0),
+        db: Session = Depends(db_dependency),
+    ):
+        current_admin(request, db)
+        verify_csrf(request, csrf)
+        category = db.get(Category, category_id)
+        if category is None:
+            raise HTTPException(status_code=404, detail="Category not found")
+        category_name = name.strip()
+        if (
+            not category_name
+            or len(category_name) > 100
+            or not 0 <= order <= 2_147_483_647
+        ):
+            raise HTTPException(status_code=422, detail="Category name or order is invalid")
+        try:
+            slug = slugify(category_name)[:120]
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        duplicate = db.scalar(
+            select(Category.categoria_id).where(
+                or_(
+                    Category.categoria_categoria.ilike(category_name),
+                    Category.categoria_slug == slug,
+                ),
+                Category.categoria_id != category_id,
+            )
+        )
+        if duplicate is not None:
+            raise HTTPException(status_code=409, detail="Category already exists")
+        category.categoria_categoria = category_name
+        category.categoria_slug = slug
+        category.categoria_orden = order
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="Category already exists") from None
+        return RedirectResponse("/admin/categories", status_code=status.HTTP_303_SEE_OTHER)
+
+    @application.post("/admin/categories/{category_id}/delete")
+    def delete_category(
+        request: Request,
+        category_id: int,
+        csrf: str = Form(),
+        db: Session = Depends(db_dependency),
+    ):
+        current_admin(request, db)
+        verify_csrf(request, csrf)
+        category = db.get(Category, category_id)
+        if category is None:
+            raise HTTPException(status_code=404, detail="Category not found")
+        if category.products:
+            raise HTTPException(
+                status_code=409,
+                detail="No se puede eliminar una categoría asignada a productos",
+            )
+        db.delete(category)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="Category is still in use") from None
+        return RedirectResponse("/admin/categories", status_code=status.HTTP_303_SEE_OTHER)
+
     @application.get("/admin/brands", response_class=HTMLResponse)
     def admin_brands(request: Request, db: Session = Depends(db_dependency)):
         current_admin(request, db)

@@ -222,6 +222,9 @@ td small { margin-top: 4px; color: var(--ink-soft); }
 .category-admin-list { display: grid; gap: 8px; }
 .category-admin-list > div { padding: 14px 17px; display: flex; justify-content: space-between; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .category-admin-list span { color: var(--ink-soft); font-size: 12px; }
+.category-admin-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 14px; }
+.category-admin-card form:first-child { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(120px, auto) auto; align-items: end; gap: 10px; }
+.category-admin-field { min-width: 0; display: grid; gap: 6px; }
 .site-footer { min-height: 82px; padding: 20px clamp(20px, 6vw, 88px); display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: 11px; }
 .sr-only { width: 1px; height: 1px; position: absolute; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 
@@ -271,6 +274,8 @@ td small { margin-top: 4px; color: var(--ink-soft); }
   .brand-create-form { grid-template-columns: 1fr; }
   .brand-admin-card { grid-template-columns: 1fr; }
   .brand-admin-card form:first-child { grid-template-columns: 1fr; }
+  .category-admin-card { grid-template-columns: 1fr; }
+  .category-admin-card form:first-child { grid-template-columns: 1fr; }
   .site-footer { gap: 12px; align-items: start; flex-direction: column; }
 }
 /* Estilos para búsqueda en admin */
