@@ -169,6 +169,7 @@ puede ser nulo.
 |---|---|---:|---|---|
 | `parametro_id` | `INTEGER` | No | PK | Identificador autogenerado. |
 | `parametro_grupo` | `VARCHAR(10)` | No | — | Grupo lógico del parámetro. |
+| `parametro_secuencia` | `INTEGER` | No | Única junto con `parametro_grupo` | Orden del parámetro dentro de su grupo. |
 | `parametro_parametro` | `VARCHAR(30)` | No | — | Nombre del parámetro. |
 | `parametro_valor` | `VARCHAR(100)` | Sí | — | Valor del parámetro en formato texto. |
 | `parametro_tipodato` | `VARCHAR(12)` | No | `ck_system_parameter_data_type` | Tipo: `NUMBER`, `STRING`, `DATETIME` o `BOOLEAN`. |
@@ -257,3 +258,7 @@ actual para preservar una configuración válida.
 La migración
 [`migrations/versions/0014_system_parameters.py`](../migrations/versions/0014_system_parameters.py)
 crea `drr_tparametro` y restringe los tipos de dato permitidos.
+La migración
+[`migrations/versions/0015_parameter_sequence.py`](../migrations/versions/0015_parameter_sequence.py)
+agrega `parametro_secuencia`, asigna secuencias existentes por grupo y establece
+la unicidad de la combinación `parametro_grupo` y `parametro_secuencia`.

@@ -1081,6 +1081,7 @@ def test_admin_can_manage_system_parameters(store):
         data={
             "csrf": csrf_from(parameters_page.text),
             "group": "GENERAL",
+            "sequence": "1",
             "name": "timeout",
             "value": "30",
             "data_type": "INVALID",
@@ -1093,6 +1094,7 @@ def test_admin_can_manage_system_parameters(store):
         data={
             "csrf": csrf_from(parameters_page.text),
             "group": "GENERAL",
+            "sequence": "1",
             "name": "timeout",
             "value": "30",
             "data_type": "NUMBER",
@@ -1108,9 +1110,45 @@ def test_admin_can_manage_system_parameters(store):
         )
         assert parameter is not None
         assert parameter.parametro_grupo == "GENERAL"
+        assert parameter.parametro_secuencia == 1
         assert parameter.parametro_valor == "30"
         assert parameter.parametro_tipodato == "NUMBER"
         parameter_id = parameter.parametro_id
+
+    duplicate_sequence = client.post(
+        "/admin/parameters",
+        data={
+            "csrf": csrf_from(client.get("/admin/parameters").text),
+            "group": "GENERAL",
+            "sequence": "1",
+            "name": "another-timeout",
+            "value": "60",
+            "data_type": "NUMBER",
+        },
+    )
+    assert duplicate_sequence.status_code == 409
+
+    second_parameter = client.post(
+        "/admin/parameters",
+        data={
+            "csrf": csrf_from(client.get("/admin/parameters").text),
+            "group": "GENERAL",
+            "sequence": "2",
+            "name": "enabled",
+            "value": "true",
+            "data_type": "BOOLEAN",
+        },
+        follow_redirects=False,
+    )
+    assert second_parameter.status_code == 303
+    with sessions() as db:
+        second = db.scalar(
+            select(SystemParameter).where(
+                SystemParameter.parametro_parametro == "enabled"
+            )
+        )
+        assert second is not None
+        second_parameter_id = second.parametro_id
 
     parameters_page = client.get("/admin/parameters")
     edited = client.post(
@@ -1118,8 +1156,9 @@ def test_admin_can_manage_system_parameters(store):
         data={
             "csrf": csrf_from(parameters_page.text),
             "group": "GLOBAL",
-            "name": "enabled",
-            "value": "true",
+            "sequence": "3",
+            "name": "timeout",
+            "value": "30",
             "data_type": "BOOLEAN",
         },
         follow_redirects=False,
@@ -1129,19 +1168,33 @@ def test_admin_can_manage_system_parameters(store):
         parameter = db.get(SystemParameter, parameter_id)
         assert parameter is not None
         assert parameter.parametro_grupo == "GLOBAL"
-        assert parameter.parametro_parametro == "enabled"
-        assert parameter.parametro_valor == "true"
+        assert parameter.parametro_secuencia == 3
+        assert parameter.parametro_parametro == "timeout"
+        assert parameter.parametro_valor == "30"
         assert parameter.parametro_tipodato == "BOOLEAN"
 
     parameters_page = client.get("/admin/parameters")
+    conflicting_edit = client.post(
+        f"/admin/parameters/{parameter_id}/edit",
+        data={
+            "csrf": csrf_from(parameters_page.text),
+            "group": "GENERAL",
+            "sequence": "2",
+            "name": "timeout",
+            "value": "30",
+            "data_type": "BOOLEAN",
+        },
+    )
+    assert conflicting_edit.status_code == 409
+
     deleted = client.post(
-        f"/admin/parameters/{parameter_id}/delete",
+        f"/admin/parameters/{second_parameter_id}/delete",
         data={"csrf": csrf_from(parameters_page.text)},
         follow_redirects=False,
     )
     assert deleted.status_code == 303
     with sessions() as db:
-        assert db.get(SystemParameter, parameter_id) is None
+        assert db.get(SystemParameter, second_parameter_id) is None
 
 
 def test_admin_can_edit_and_delete_unused_categories(store):

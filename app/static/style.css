@@ -228,7 +228,7 @@ td small { margin-top: 4px; color: var(--ink-soft); }
 .category-admin-field { min-width: 0; display: grid; gap: 6px; }
 .parameter-admin-list { display: grid; gap: 12px; }
 .parameter-admin-card { display: grid; gap: 12px; }
-.parameter-form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: 12px; }
+.parameter-form-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; align-items: end; gap: 12px; }
 .parameter-form-grid > div { min-width: 0; display: grid; gap: 6px; }
 .parameter-create-form { margin-bottom: 20px; }
 .parameter-create-form h2 { margin-bottom: 14px; }

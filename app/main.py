@@ -1506,7 +1506,7 @@ def create_app(
         parameters = db.scalars(
             select(SystemParameter).order_by(
                 SystemParameter.parametro_grupo,
-                SystemParameter.parametro_parametro,
+                SystemParameter.parametro_secuencia,
                 SystemParameter.parametro_id,
             )
         ).all()
@@ -1523,9 +1523,10 @@ def create_app(
 
     def validate_system_parameter(
         group: str,
+        sequence: int,
         name: str,
         data_type: str,
-    ) -> tuple[str, str, str]:
+    ) -> tuple[str, int, str, str]:
         group = group.strip()
         name = name.strip()
         data_type = data_type.strip().upper()
@@ -1539,15 +1540,41 @@ def create_app(
                 status_code=422,
                 detail="El parámetro debe tener entre 1 y 30 caracteres.",
             )
+        if not -2_147_483_648 <= sequence <= 2_147_483_647:
+            raise HTTPException(
+                status_code=422,
+                detail="La secuencia debe ser un entero de 32 bits.",
+            )
         if data_type not in SYSTEM_PARAMETER_TYPES:
             raise HTTPException(status_code=422, detail="Tipo de dato no válido.")
-        return group, name, data_type
+        return group, sequence, name, data_type
+
+    def ensure_system_parameter_sequence_available(
+        db: Session,
+        group: str,
+        sequence: int,
+        exclude_parameter_id: int | None = None,
+    ) -> None:
+        statement = select(SystemParameter.parametro_id).where(
+            SystemParameter.parametro_grupo == group,
+            SystemParameter.parametro_secuencia == sequence,
+        )
+        if exclude_parameter_id is not None:
+            statement = statement.where(
+                SystemParameter.parametro_id != exclude_parameter_id
+            )
+        if db.scalar(statement) is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Ya existe un parámetro con esa secuencia en el grupo.",
+            )
 
     @application.post("/admin/parameters")
     def create_system_parameter(
         request: Request,
         csrf: str = Form(),
         group: str = Form(),
+        sequence: int = Form(),
         name: str = Form(),
         value: str = Form(""),
         data_type: str = Form(),
@@ -1555,21 +1582,32 @@ def create_app(
     ):
         current_admin(request, db)
         verify_csrf(request, csrf)
-        group, name, data_type = validate_system_parameter(group, name, data_type)
+        group, sequence, name, data_type = validate_system_parameter(
+            group, sequence, name, data_type
+        )
         if len(value) > 100:
             raise HTTPException(
                 status_code=422,
                 detail="El valor no puede superar 100 caracteres.",
             )
+        ensure_system_parameter_sequence_available(db, group, sequence)
         db.add(
             SystemParameter(
                 parametro_grupo=group,
+                parametro_secuencia=sequence,
                 parametro_parametro=name,
                 parametro_valor=value or None,
                 parametro_tipodato=data_type,
             )
         )
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Ya existe un parámetro con esa secuencia en el grupo.",
+            ) from None
         return RedirectResponse(
             "/admin/parameters", status_code=status.HTTP_303_SEE_OTHER
         )
@@ -1580,6 +1618,7 @@ def create_app(
         parameter_id: int,
         csrf: str = Form(),
         group: str = Form(),
+        sequence: int = Form(),
         name: str = Form(),
         value: str = Form(""),
         data_type: str = Form(),
@@ -1590,17 +1629,30 @@ def create_app(
         parameter = db.get(SystemParameter, parameter_id)
         if parameter is None:
             raise HTTPException(status_code=404, detail="Parameter not found")
-        group, name, data_type = validate_system_parameter(group, name, data_type)
+        group, sequence, name, data_type = validate_system_parameter(
+            group, sequence, name, data_type
+        )
         if len(value) > 100:
             raise HTTPException(
                 status_code=422,
                 detail="El valor no puede superar 100 caracteres.",
             )
+        ensure_system_parameter_sequence_available(
+            db, group, sequence, exclude_parameter_id=parameter_id
+        )
         parameter.parametro_grupo = group
+        parameter.parametro_secuencia = sequence
         parameter.parametro_parametro = name
         parameter.parametro_valor = value or None
         parameter.parametro_tipodato = data_type
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Ya existe un parámetro con esa secuencia en el grupo.",
+            ) from None
         return RedirectResponse(
             "/admin/parameters", status_code=status.HTTP_303_SEE_OTHER
         )

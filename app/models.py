@@ -11,6 +11,7 @@ from sqlalchemy import (
     Table,
     Text,
     Column,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -196,10 +197,16 @@ class SystemParameter(Base):
             "parametro_tipodato IN ('NUMBER', 'STRING', 'DATETIME', 'BOOLEAN')",
             name="ck_system_parameter_data_type",
         ),
+        UniqueConstraint(
+            "parametro_grupo",
+            "parametro_secuencia",
+            name="uq_system_parameter_group_sequence",
+        ),
     )
 
     parametro_id: Mapped[int] = mapped_column(primary_key=True)
     parametro_grupo: Mapped[str] = mapped_column(String(10), nullable=False)
+    parametro_secuencia: Mapped[int] = mapped_column(Integer, nullable=False)
     parametro_parametro: Mapped[str] = mapped_column(String(30), nullable=False)
     parametro_valor: Mapped[str | None] = mapped_column(String(100), nullable=True)
     parametro_tipodato: Mapped[str] = mapped_column(String(12), nullable=False)
