@@ -59,9 +59,11 @@
               </div>
               <h3><a href="/products/{{ product.producto_slug }}" data-product-modal>{{ product.producto_producto }}</a></h3>
               {% if main_variant %}
-                {% set comparison = customer_price_comparison(main_variant) %}
-                <p class="product-price">${{ money(main_variant.proma_precio_mayor) }} <small>Bs. {{ bolivars(main_variant.proma_precio_mayor, ves_rate) }} · Precio al mayor · {{ main_variant.brand.marca_marca }}</small></p>
-                <p class="retail-comparison">Al detal: ${{ money(main_variant.proma_precio_unitario) }} / Bs. {{ bolivars(main_variant.proma_precio_unitario, ves_rate) }} · Diferencia detal−mayor: {% if comparison.difference_usd >= 0 %}+{% endif %}${{ money(comparison.difference_usd) }} USD · Ganancia potencial: {% if comparison.gain_percent is not none %}{{ money(comparison.gain_percent) }}%{% else %}No calculable{% endif %}</p>
+                {% set wholesale_price = adjusted_price(main_variant.proma_precio_mayor, price_factor) %}
+                {% set retail_price = adjusted_price(main_variant.proma_precio_unitario, price_factor) %}
+                {% set comparison = customer_price_comparison(main_variant, price_factor) %}
+                <p class="product-price">${{ money(wholesale_price) }} <small>Bs. {{ bolivars(wholesale_price, ves_rate) }} · Precio al mayor · {{ main_variant.brand.marca_marca }}</small></p>
+                <p class="retail-comparison">Al detal: ${{ money(retail_price) }} / Bs. {{ bolivars(retail_price, ves_rate) }} · Diferencia detal−mayor: {% if comparison.difference_usd >= 0 %}+{% endif %}${{ money(comparison.difference_usd) }} USD · Ganancia potencial: {% if comparison.gain_percent is not none %}{{ money(comparison.gain_percent) }}%{% else %}No calculable{% endif %}</p>
               {% else %}
                 <p class="wholesale-hint">No hay un precio mayorista configurado para este producto; no está disponible para compra.</p>
               {% endif %}

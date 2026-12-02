@@ -69,7 +69,7 @@ def store(tmp_path):
         exchange_rate = ExchangeRate(
             tasa_id=1,
             tasa_usd_ves=Decimal("884.000000"),
-            tasa_usd_ves_paralela=Decimal("1000.000000"),
+            tasa_usd_ves_paralela=Decimal("884.000000"),
         )
         db.add_all([category, brand, product, admin, exchange_rate])
         db.commit()

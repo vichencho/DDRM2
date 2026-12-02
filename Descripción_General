@@ -34,6 +34,7 @@
    - Cada producto puede tener múltiples opciones de marca
    - Cada marca tiene su propio precio de costo, precio al detal de referencia, precio mayorista e inventario
    - El precio al mayor es siempre el precio de venta; las marcas sin ese precio configurado no se pueden comprar
+   - El backend ajusta ambos precios para la venta con `precio_base × tasa_paralela / tasa_BCV`; el factor no se expone al cliente y los pedidos conservan el precio final calculado
    - Para confirmar un pedido, el total calculado solo con precios mayoristas debe alcanzar el mínimo `MINMONMAYR` / secuencia `1`
    - Se muestra la diferencia entre el precio al detal y el mayor, junto con la ganancia porcentual potencial `(detal - mayor) / mayor × 100`
 
@@ -49,7 +50,7 @@
 
 4. **Internacionalización monetaria**
    - Precios almacenados en USD
-   - Conversión automática a bolívares (VES) usando la tasa BCV configurable
+   - Precios base almacenados en USD; ajuste interno de precios con las tasas paralela y BCV, y conversión a bolívares usando la tasa BCV
    - Formateo regional (punto para miles, coma para decimales)
 
 5. **Búsqueda inteligente**

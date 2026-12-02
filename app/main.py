@@ -32,6 +32,7 @@ from app.models import (
     SystemParameter,
 )
 from app.pricing import (
+    adjusted_price,
     customer_price_comparison,
     line_total,
     unit_price,
@@ -79,6 +80,7 @@ def product_image_url(product: Product) -> str | None:
 
 templates.env.globals["product_image_url"] = product_image_url
 templates.env.globals["customer_price_comparison"] = customer_price_comparison
+templates.env.globals["adjusted_price"] = adjusted_price
 
 
 def purchasable_brand_options(product: Product) -> list[ProductBrand]:
@@ -196,6 +198,15 @@ def current_exchange_rate(db: Session) -> Decimal:
     return rate.tasa_usd_ves
 
 
+def current_price_factor(db: Session) -> Decimal:
+    rate = db.get(ExchangeRate, 1)
+    if rate is None:
+        raise HTTPException(
+            status_code=503, detail="The USD/VES exchange rate is not configured"
+        )
+    return rate.tasa_usd_ves_paralela / rate.tasa_usd_ves
+
+
 def wholesale_cart_minimum(db: Session) -> Decimal | None:
     parameter = db.scalar(
         select(SystemParameter).where(
@@ -292,7 +303,11 @@ def normalize_cart(db: Session, cart: dict[str, int]) -> dict[str, int]:
     return normalized
 
 
-def cart_lines(db: Session, cart: dict[str, int]) -> list[dict[str, object]]:
+def cart_lines(
+    db: Session,
+    cart: dict[str, int],
+    price_factor: Decimal,
+) -> list[dict[str, object]]:
     if not cart:
         return []
     parsed = [(parse_cart_key(key), quantity) for key, quantity in cart.items()]
@@ -333,10 +348,14 @@ def cart_lines(db: Session, cart: dict[str, int]) -> list[dict[str, object]]:
                 "brand_id": option.marca_id,
                 "quantity": quantity,
                 "cart_key": cart_key(product.producto_slug, option.marca_id),
-                "unit_price": unit_price(option, quantity),
-                "retail_price": option.proma_precio_unitario,
-                "price_comparison": customer_price_comparison(option),
-                "total": line_total(option, quantity),
+                "unit_price": unit_price(option, quantity, price_factor),
+                "retail_price": adjusted_price(
+                    option.proma_precio_unitario, price_factor
+                ),
+                "price_comparison": customer_price_comparison(
+                    option, price_factor
+                ),
+                "total": line_total(option, quantity, price_factor),
                 "wholesale_applied": True,
             }
         )
@@ -476,6 +495,7 @@ def create_app(
                 request,
                 configured,
                 ves_rate=current_exchange_rate(db),
+                price_factor=current_price_factor(db),
                 wholesale_minimum_amount=wholesale_cart_minimum(db),
                 products=products,
                 categories=categories,
@@ -511,6 +531,7 @@ def create_app(
                 request,
                 configured,
                 ves_rate=current_exchange_rate(db),
+                price_factor=current_price_factor(db),
                 wholesale_minimum_amount=wholesale_cart_minimum(db),
                 product=product,
                 brand_options=purchasable_brand_options(product),
@@ -541,6 +562,7 @@ def create_app(
                 request,
                 configured,
                 ves_rate=current_exchange_rate(db),
+                price_factor=current_price_factor(db),
                 wholesale_minimum_amount=wholesale_cart_minimum(db),
                 product=product,
                 brand_options=purchasable_brand_options(product),
@@ -551,11 +573,10 @@ def create_app(
     def show_cart(request: Request, db: Session = Depends(db_dependency)):
         cart = normalize_cart(db, request.session.get("cart", {}))
         request.session["cart"] = cart
-        lines = cart_lines(db, cart)
+        price_factor = current_price_factor(db)
+        lines = cart_lines(db, cart, price_factor)
         total = sum((line["total"] for line in lines), Decimal("0.00"))
-        candidate_wholesale_total = wholesale_cart_total(
-            (line["brand_option"], line["quantity"]) for line in lines
-        )
+        candidate_wholesale_total = total
         minimum_amount = wholesale_cart_minimum(db)
         return templates.TemplateResponse(
             request=request,
@@ -564,6 +585,7 @@ def create_app(
                 request,
                 configured,
                 ves_rate=current_exchange_rate(db),
+                price_factor=price_factor,
                 lines=lines,
                 total=total,
                 wholesale_minimum_amount=minimum_amount,
@@ -660,12 +682,11 @@ def create_app(
         cart[key] = quantity
         request.session["cart"] = cart
         if "application/json" in request.headers.get("accept", ""):
-            lines = cart_lines(db, cart)
+            price_factor = current_price_factor(db)
+            lines = cart_lines(db, cart, price_factor)
             updated_line = next(line for line in lines if line["cart_key"] == key)
             total = sum((line["total"] for line in lines), Decimal("0.00"))
-            candidate_wholesale_total = wholesale_cart_total(
-                (line["brand_option"], line["quantity"]) for line in lines
-            )
+            candidate_wholesale_total = total
             minimum_amount = wholesale_cart_minimum(db)
             exchange_rate = current_exchange_rate(db)
             return JSONResponse(
@@ -763,13 +784,12 @@ def create_app(
     def checkout(request: Request, db: Session = Depends(db_dependency)):
         cart = normalize_cart(db, request.session.get("cart", {}))
         request.session["cart"] = cart
-        lines = cart_lines(db, cart)
+        price_factor = current_price_factor(db)
+        lines = cart_lines(db, cart, price_factor)
         if not lines:
             return RedirectResponse("/cart", status_code=status.HTTP_303_SEE_OTHER)
         total = sum((line["total"] for line in lines), Decimal("0.00"))
-        candidate_wholesale_total = wholesale_cart_total(
-            (line["brand_option"], line["quantity"]) for line in lines
-        )
+        candidate_wholesale_total = total
         minimum_amount = wholesale_cart_minimum(db)
         if minimum_amount is None or candidate_wholesale_total < minimum_amount:
             return RedirectResponse("/cart", status_code=status.HTTP_303_SEE_OTHER)
@@ -780,6 +800,7 @@ def create_app(
                 request,
                 configured,
                 ves_rate=current_exchange_rate(db),
+                price_factor=price_factor,
                 lines=lines,
                 total=total,
                 wholesale_minimum_amount=minimum_amount,
@@ -860,8 +881,10 @@ def create_app(
                 )
             valid_entries.append((product, option, quantity))
 
+        price_factor = current_price_factor(db)
         candidate_wholesale_total = wholesale_cart_total(
-            (option, quantity) for _, option, quantity in valid_entries
+            ((option, quantity) for _, option, quantity in valid_entries),
+            price_factor,
         )
         minimum_amount = wholesale_cart_minimum(db)
         if minimum_amount is None:
@@ -881,7 +904,7 @@ def create_app(
         items: list[OrderItem] = []
         total = Decimal("0.00")
         for product, option, quantity in valid_entries:
-            price = unit_price(option, quantity)
+            price = unit_price(option, quantity, price_factor)
             total += price * quantity
             option.proma_existencia -= quantity
             items.append(

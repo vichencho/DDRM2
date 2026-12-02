@@ -157,9 +157,14 @@ Pedidos y datos de contacto y entrega asociados.
 ### `drr_ttasa_cambio`
 
 Configuración singleton de las tasas BCV y paralela, mantenida manualmente por
-los administradores desde `/admin/exchange-rate`. La aplicación sigue usando
-`tasa_usd_ves` (BCV) para conversiones públicas y para fijar la tasa de los
-nuevos pedidos; la tasa paralela se guarda para consulta administrativa.
+los administradores desde `/admin/exchange-rate`. El backend aplica a los
+precios base al detal y al mayor el factor
+`tasa_usd_ves_paralela / tasa_usd_ves` antes de mostrarlos o guardar un pedido.
+Los precios base no se modifican en esta tabla de productos y el factor no se
+expone en la interfaz pública. Las equivalencias finales en bolívares usan la
+tasa BCV, por lo que corresponden al precio base convertido con la tasa
+paralela. Cada pedido conserva el precio final calculado y su tasa BCV de
+creación.
 
 | Columna | Tipo PostgreSQL | Nulo | Claves / restricciones | Descripción |
 |---|---|---:|---|---|
@@ -212,14 +217,18 @@ Detalle de productos y precios guardados para cada pedido.
   nombre y precio guardados en el detalle permiten conservar la información
   histórica del pedido.
 - El inventario se reserva y se devuelve por combinación producto/marca.
-- Los precios permanecen almacenados en USD. Los equivalentes en bolívares se
-  calculan con la tasa BCV `drr_ttasa_cambio.tasa_usd_ves` y se redondean a dos
-  decimales; `tasa_usd_ves_paralela` se mantiene para consulta administrativa.
+- Los precios base permanecen almacenados en USD. Antes de publicar o cobrar,
+  el backend aplica a los precios al detal y al mayor
+  `precio_base × tasa_usd_ves_paralela / tasa_usd_ves`, redondeado a dos
+  decimales. El factor no se envía al cliente.
+- Los equivalentes en bolívares se calculan sobre el precio final usando la tasa
+  BCV `drr_ttasa_cambio.tasa_usd_ves`; por tanto, equivalen al precio base
+  convertido con la tasa paralela.
 - Cada pedido conserva la tasa de cambio vigente al crearse; cambios posteriores
   no modifican los importes en bolívares de pedidos anteriores.
 - El catálogo muestra una sola tarjeta por producto. El precio visible es el
-  de la marca asociada con menor `marca_orden`; en el detalle se puede elegir
-  cualquiera de las marcas configuradas para ese producto.
+  de la marca vendible asociada con menor `marca_orden`; en el detalle se puede
+  elegir entre las marcas que tienen precio mayorista configurado.
 - Una marca no se puede eliminar mientras esté asociada a productos o aparezca
   en el historial de pedidos.
 - Al borrar un producto o una categoría, se eliminan en cascada sus

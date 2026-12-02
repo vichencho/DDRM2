@@ -746,6 +746,55 @@ def test_cart_uses_server_side_wholesale_pricing_and_requires_csrf(store):
     assert "El monto mínimo está alcanzado" in cart.text
 
 
+def test_storefront_and_order_use_prices_adjusted_by_parallel_to_bcv(store):
+    client, sessions = store
+    with sessions() as db:
+        rates = db.get(ExchangeRate, 1)
+        assert rates is not None
+        rates.tasa_usd_ves = Decimal("884.000000")
+        rates.tasa_usd_ves_paralela = Decimal("1768.000000")
+        db.commit()
+    configure_wholesale_minimum(sessions, Decimal("29.00"))
+
+    product_page = client.get("/products/filtro-de-muestra")
+    assert "$14,50" in product_page.text
+    assert "Al detal: $17,00" in product_page.text
+
+    added = client.post(
+        "/cart/items/filtro-de-muestra",
+        data={
+            "csrf": csrf_from(product_page.text),
+            "brand_id": 1,
+            "quantity": 2,
+        },
+        follow_redirects=False,
+    )
+    assert added.status_code == 303
+    cart_page = client.get("/cart")
+    assert "$29,00" in cart_page.text
+    assert "Bs. 25.636,00" in cart_page.text
+
+    checkout = client.get("/checkout")
+    created = client.post(
+        "/orders",
+        data={
+            "csrf": csrf_from(checkout.text),
+            "customer_name": "Cliente",
+            "customer_phone": "+584120000001",
+            "delivery_method": "pickup",
+            "delivery_address": "",
+            "customer_notes": "",
+        },
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+    with sessions() as db:
+        order = db.scalar(select(Order))
+        assert order is not None
+        assert order.orden_total == Decimal("29.00")
+        assert order.items[0].unit_price == Decimal("14.50")
+
+
 def test_wholesale_price_is_always_used_and_minimum_blocks_checkout(store):
     client, sessions = store
     configure_wholesale_minimum(sessions, Decimal("16.00"))
@@ -1064,7 +1113,7 @@ def test_admin_updates_exchange_rate_and_customer_sees_both_currencies(store):
 
     rate_page = client.get("/admin/exchange-rate")
     assert "884,000000" in rate_page.text
-    assert "1.000,000000" in rate_page.text
+    assert "884,000000" in rate_page.text
     assert "Tasas de cambio" in rate_page.text
     assert "Tasa (Bs por 1 USD) BCV" in rate_page.text
     assert "Tasa (Bs por 1 USD) Paralela" in rate_page.text
@@ -1085,8 +1134,10 @@ def test_admin_updates_exchange_rate_and_customer_sees_both_currencies(store):
         assert rates.tasa_usd_ves_paralela == Decimal("1200.500000")
 
     detail = client.get("/products/filtro-de-muestra")
-    assert "$8,50" in detail.text
-    assert "Bs. 7.651,06" in detail.text
+    assert "$9,67" in detail.text
+    assert "Bs. 8.704,21" in detail.text
+    assert "Al detal: $11,34" in detail.text
+    assert "Bs. 10.207,42" in detail.text
 
     invalid_page = client.get("/admin/exchange-rate")
     invalid = client.post(
