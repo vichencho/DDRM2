@@ -69,7 +69,11 @@ monta en solo lectura. Haz copias de seguridad de ese volumen junto con la base
 de datos; restaurar solo PostgreSQL no recupera los archivos. Las URLs HTTPS
 externas ya registradas continúan siendo compatibles. Una imagen cargada
 localmente reemplaza la URL externa y puede cambiarse o quitarse desde la
-edición del producto.
+edición del producto. Cada marca asociada puede tener además una imagen
+independiente, administrada al crear o editar el producto; en el detalle, la
+imagen de la marca seleccionada tiene prioridad y la imagen general del
+producto se usa como alternativa. La tarjeta del catálogo conserva la imagen
+general.
 
 ## Precios y pedidos
 

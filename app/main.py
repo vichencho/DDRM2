@@ -78,7 +78,14 @@ def product_image_url(product: Product) -> str | None:
     return product.producto_imagen_url
 
 
+def product_brand_image_url(option: ProductBrand) -> str | None:
+    if option.proma_imagen_key:
+        return f"/media/{option.proma_imagen_key}"
+    return option.proma_imagen_url
+
+
 templates.env.globals["product_image_url"] = product_image_url
+templates.env.globals["product_brand_image_url"] = product_brand_image_url
 templates.env.globals["customer_price_comparison"] = customer_price_comparison
 templates.env.globals["adjusted_price"] = adjusted_price
 
@@ -94,8 +101,8 @@ def purchasable_brand_options(product: Product) -> list[ProductBrand]:
     )
 
 
-async def read_product_image(form) -> bytes | None:
-    upload = form.get("image_file")
+async def read_product_image(form, field_name: str = "image_file") -> bytes | None:
+    upload = form.get(field_name)
     if upload is None:
         return None
     if not isinstance(upload, UploadFile):
@@ -117,6 +124,33 @@ def remove_product_image(media_root: str, image_key: str | None) -> None:
         delete_image(media_root, image_key)
     except OSError:
         logger.exception("Could not remove product image %s", image_key)
+
+
+def remove_unreferenced_product_images(
+    db: Session, media_root: str, image_keys: set[str]
+) -> None:
+    if not image_keys:
+        return
+    try:
+        referenced_keys = set(
+            db.scalars(
+                select(Product.producto_imagen_key).where(
+                    Product.producto_imagen_key.in_(image_keys)
+                )
+            )
+        )
+        referenced_keys.update(
+            db.scalars(
+                select(ProductBrand.proma_imagen_key).where(
+                    ProductBrand.proma_imagen_key.in_(image_keys)
+                )
+            )
+        )
+    except SQLAlchemyError:
+        logger.exception("Could not check references for product images")
+        return
+    for image_key in image_keys - referenced_keys:
+        remove_product_image(media_root, image_key)
 
 
 def normalize_search_query(value: str) -> list[str]:
@@ -1184,17 +1218,8 @@ def create_app(
             ),
         )
 
-    def validate_product_fields(
-        name: str,
-        description: str,
-        image_url: str,
-    ) -> dict[str, object]:
-        product_name = name.strip().upper()
-        if not product_name or len(product_name) > 160:
-            raise ValueError("El nombre debe tener entre 1 y 160 caracteres")
-        if len(description) > 5000:
-            raise ValueError("La descripción no puede superar 5.000 caracteres")
-        image = image_url.strip() or None
+    def validate_image_url(value: str, label: str) -> str | None:
+        image = value.strip() or None
         if image:
             from urllib.parse import urlsplit
 
@@ -1206,7 +1231,20 @@ def create_app(
                 or parsed.password
                 or len(image) > 2048
             ):
-                raise ValueError("La imagen debe ser una URL HTTPS pública válida")
+                raise ValueError(f"{label} debe ser una URL HTTPS pública válida")
+        return image
+
+    def validate_product_fields(
+        name: str,
+        description: str,
+        image_url: str,
+    ) -> dict[str, object]:
+        product_name = name.strip().upper()
+        if not product_name or len(product_name) > 160:
+            raise ValueError("El nombre debe tener entre 1 y 160 caracteres")
+        if len(description) > 5000:
+            raise ValueError("La descripción no puede superar 5.000 caracteres")
+        image = validate_image_url(image_url, "La imagen")
         return {
             "producto_producto": product_name,
             "producto_descripcion": description.strip(),
@@ -1248,6 +1286,10 @@ def create_app(
                 raise ValueError(
                     f"Revisa los precios e inventario de {brand_by_id[brand_id].marca_marca}"
                 ) from None
+            image_url = validate_image_url(
+                str(form.get(f"brand_image_url_{brand_id}", "")),
+                f"La imagen de {brand_by_id[brand_id].marca_marca}",
+            )
             if not retail.is_finite() or retail < 0 or retail > Decimal("9999999999.99"):
                 raise ValueError(f"El precio al detal de {brand_by_id[brand_id].marca_marca} no es válido")
             if not cost.is_finite() or cost < 0 or cost > Decimal("9999999999.99"):
@@ -1281,6 +1323,7 @@ def create_app(
                     "proma_precio_costo": cost.quantize(Decimal("0.01")),
                     "proma_precio_mayor": wholesale.quantize(Decimal("0.01")),
                     "proma_existencia": stock,
+                    "proma_imagen_url": image_url,
                 }
             )
         return options
@@ -1320,19 +1363,33 @@ def create_app(
         form = await request.form()
         verify_csrf(request, str(form.get("csrf", "")))
         brands = db.scalars(select(Brand).order_by(Brand.marca_orden, Brand.marca_id)).all()
-        new_image_key = None
+        new_image_keys: list[str] = []
         try:
             fields = validate_product_fields(
                 str(form.get("name", "")),
                 str(form.get("description", "")),
                 str(form.get("image_url", "")),
             )
-            image_content = await read_product_image(form)
-            if image_content is not None:
+            product_image_content = await read_product_image(form)
+            if product_image_content is not None:
                 fields["producto_imagen_url"] = None
             if product_name_exists(db, str(fields["producto_producto"])):
                 raise ValueError("Ya existe un producto con ese nombre.")
             options = validate_brand_options(form, brands)
+            for option in options:
+                brand_id = int(option["marca_id"])
+                brand_image_content = await read_product_image(
+                    form, f"brand_image_file_{brand_id}"
+                )
+                if brand_image_content is None:
+                    option["proma_imagen_key"] = None
+                    continue
+                image_key = store_image(
+                    configured.media_root, brand_image_content
+                )
+                new_image_keys.append(image_key)
+                option["proma_imagen_key"] = image_key
+                option["proma_imagen_url"] = None
             category_text = str(form.get("category_id", "")).strip()
             category_id = int(category_text) if category_text else None
             category = db.get(Category, category_id) if category_id is not None else None
@@ -1349,22 +1406,33 @@ def create_app(
                 categories=[category] if category is not None else [],
                 brand_options=[ProductBrand(**option) for option in options],
             )
-            if image_content is not None:
-                new_image_key = store_image(configured.media_root, image_content)
-                product.producto_imagen_key = new_image_key
+            if product_image_content is not None:
+                product_image_key = store_image(
+                    configured.media_root, product_image_content
+                )
+                new_image_keys.append(product_image_key)
+                product.producto_imagen_key = product_image_key
             db.add(product)
             db.commit()
         except ValueError as error:
             db.rollback()
-            remove_product_image(configured.media_root, new_image_key)
+            for image_key in new_image_keys:
+                remove_product_image(configured.media_root, image_key)
             return render_product_admin(request, db, str(error))
         except IntegrityError:
             db.rollback()
-            remove_product_image(configured.media_root, new_image_key)
+            for image_key in new_image_keys:
+                remove_product_image(configured.media_root, image_key)
             raise HTTPException(status_code=409, detail="Product could not be saved") from None
         except SQLAlchemyError:
             db.rollback()
-            remove_product_image(configured.media_root, new_image_key)
+            for image_key in new_image_keys:
+                remove_product_image(configured.media_root, image_key)
+            raise
+        except OSError:
+            db.rollback()
+            for image_key in new_image_keys:
+                remove_product_image(configured.media_root, image_key)
             raise
         return RedirectResponse("/admin/products", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -1421,8 +1489,13 @@ def create_app(
         if product is None:
             raise HTTPException(status_code=404, detail="Product not found")
         previous_image_key = product.producto_imagen_key
+        previous_brand_image_keys = {
+            option.proma_imagen_key
+            for option in product.brand_options
+            if option.proma_imagen_key
+        }
         brands = db.scalars(select(Brand).order_by(Brand.marca_orden, Brand.marca_id)).all()
-        new_image_key = None
+        new_image_keys: list[str] = []
         try:
             fields = validate_product_fields(
                 str(form.get("name", "")),
@@ -1443,6 +1516,7 @@ def create_app(
             ):
                 raise ValueError("Ya existe un producto con ese nombre.")
             options = validate_brand_options(form, brands)
+            existing = {option.marca_id: option for option in product.brand_options}
             category_text = str(form.get("category_id", "")).strip()
             category_id = int(category_text) if category_text else None
             category = db.get(Category, category_id) if category_id is not None else None
@@ -1451,8 +1525,11 @@ def create_app(
             for field, value in fields.items():
                 setattr(product, field, value)
             if image_content is not None:
-                new_image_key = store_image(configured.media_root, image_content)
-                product.producto_imagen_key = new_image_key
+                product_image_key = store_image(
+                    configured.media_root, image_content
+                )
+                new_image_keys.append(product_image_key)
+                product.producto_imagen_key = product_image_key
             elif remove_image:
                 product.producto_imagen_key = None
             elif submitted_image_url:
@@ -1462,7 +1539,6 @@ def create_app(
                 product.producto_imagen_url = None
             product.categories = [category] if category is not None else []
             submitted_ids = {int(option["marca_id"]) for option in options}
-            existing = {option.marca_id: option for option in product.brand_options}
             reserved_rows = db.execute(
                 select(OrderItem.brand_id, func.sum(OrderItem.quantity))
                 .join(Order, OrderItem.order_id == Order.orden_id)
@@ -1485,6 +1561,42 @@ def create_app(
                     raise ValueError(
                         "El inventario no puede ser menor que las unidades reservadas"
                     )
+                brand_image_content = await read_product_image(
+                    form, f"brand_image_file_{brand_id}"
+                )
+                remove_brand_image = (
+                    str(form.get(f"brand_remove_image_{brand_id}", "")) == "on"
+                )
+                if brand_image_content is not None and remove_brand_image:
+                    raise ValueError(
+                        "No puedes quitar y reemplazar la imagen de una marca en la misma acción."
+                    )
+                submitted_brand_image_url = values.pop("proma_imagen_url")
+                if brand_image_content is not None:
+                    brand_image_key = store_image(
+                        configured.media_root, brand_image_content
+                    )
+                    new_image_keys.append(brand_image_key)
+                    values["proma_imagen_key"] = brand_image_key
+                    values["proma_imagen_url"] = None
+                elif remove_brand_image:
+                    values["proma_imagen_key"] = None
+                    values["proma_imagen_url"] = None
+                elif submitted_brand_image_url:
+                    values["proma_imagen_key"] = None
+                    values["proma_imagen_url"] = submitted_brand_image_url
+                elif existing_option := existing.get(brand_id):
+                    values["proma_imagen_key"] = (
+                        existing_option.proma_imagen_key
+                    )
+                    values["proma_imagen_url"] = (
+                        existing_option.proma_imagen_url
+                        if existing_option.proma_imagen_key is None
+                        else None
+                    )
+                else:
+                    values["proma_imagen_key"] = None
+                    values["proma_imagen_url"] = None
                 option = existing.get(brand_id)
                 if option is None:
                     option = ProductBrand(**values)
@@ -1494,11 +1606,26 @@ def create_app(
                 updated_options.append(option)
             product.brand_options = updated_options
             db.commit()
-            if previous_image_key != product.producto_imagen_key:
-                remove_product_image(configured.media_root, previous_image_key)
+            retained_image_keys = {
+                key
+                for key in (
+                    product.producto_imagen_key,
+                    *(option.proma_imagen_key for option in product.brand_options),
+                )
+                if key
+            }
+            removed_image_keys = {
+                key
+                for key in (previous_image_key, *previous_brand_image_keys)
+                if key
+            } - retained_image_keys
+            remove_unreferenced_product_images(
+                db, configured.media_root, removed_image_keys
+            )
         except ValueError as error:
             db.rollback()
-            remove_product_image(configured.media_root, new_image_key)
+            for image_key in new_image_keys:
+                remove_product_image(configured.media_root, image_key)
             product = db.scalar(
                 select(Product)
                 .where(Product.producto_id == product_id)
@@ -1530,11 +1657,18 @@ def create_app(
             )
         except IntegrityError:
             db.rollback()
-            remove_product_image(configured.media_root, new_image_key)
+            for image_key in new_image_keys:
+                remove_product_image(configured.media_root, image_key)
             raise HTTPException(status_code=409, detail="Product could not be saved") from None
         except SQLAlchemyError:
             db.rollback()
-            remove_product_image(configured.media_root, new_image_key)
+            for image_key in new_image_keys:
+                remove_product_image(configured.media_root, image_key)
+            raise
+        except OSError:
+            db.rollback()
+            for image_key in new_image_keys:
+                remove_product_image(configured.media_root, image_key)
             raise
         return RedirectResponse("/admin/products", status_code=status.HTTP_303_SEE_OTHER)
 

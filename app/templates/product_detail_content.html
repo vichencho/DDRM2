@@ -1,10 +1,17 @@
 <section class="product-detail">
   <div class="detail-visual">
-    {% if product_image_url(product) %}
-      <img src="{{ product_image_url(product) }}" alt="{{ product.producto_producto }}">
-    {% else %}
-      <span class="product-placeholder product-placeholder-large" aria-hidden="true">DRM</span>
-    {% endif %}
+    {% set general_image_url = product_image_url(product) %}
+    {% set main_variant = brand_options[0] if brand_options else none %}
+    {% set main_brand_image_url = product_brand_image_url(main_variant) if main_variant else none %}
+    <img id="product-brand-image"
+         src="{{ main_brand_image_url or general_image_url or '' }}"
+         data-general-image="{{ general_image_url or '' }}"
+         alt="{{ product.producto_producto }}{% if main_variant %} · {{ main_variant.brand.marca_marca }}{% endif %}"
+         {% if not main_brand_image_url and not general_image_url %}hidden{% endif %}>
+    <span class="product-placeholder product-placeholder-large"
+          data-product-placeholder
+          aria-hidden="true"
+          {% if main_brand_image_url or general_image_url %}hidden{% endif %}>DRM</span>
   </div>
   <div class="detail-copy">
     <div class="product-categories">
@@ -12,7 +19,6 @@
     </div>
     <p class="eyebrow">VENTA EXCLUSIVA AL MAYOR</p>
     <h1 id="product-detail-title">{{ product.producto_producto }}</h1>
-    {% set main_variant = brand_options[0] if brand_options else none %}
     {% if main_variant %}
       {% set comparison = customer_price_comparison(main_variant, price_factor) %}
       {% set main_wholesale_price = adjusted_price(main_variant.proma_precio_mayor, price_factor) %}
@@ -32,6 +38,7 @@
                   data-gain-percent="{{ money(option_comparison.gain_percent) if option_comparison.gain_percent is not none else '' }}"
                   data-stock="{{ option.proma_existencia }}"
                   data-brand="{{ option.brand.marca_marca }}"
+                  data-image="{{ product_brand_image_url(option) or '' }}"
                   {% if option == main_variant %}selected{% endif %}>
             {{ option.brand.marca_marca }} · Mayor ${{ money(wholesale_price) }} / Bs. {{ bolivars(wholesale_price, ves_rate) }}
           </option>

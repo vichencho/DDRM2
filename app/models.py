@@ -152,6 +152,12 @@ class ProductBrand(Base):
     proma_precio_mayor: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 2), nullable=True
     )
+    proma_imagen_url: Mapped[str | None] = mapped_column(
+        String(2048), nullable=True
+    )
+    proma_imagen_key: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
     proma_cantidad_min_mayor: Mapped[int | None] = mapped_column(
         Integer, nullable=True
     )

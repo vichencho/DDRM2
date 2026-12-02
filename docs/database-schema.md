@@ -48,7 +48,8 @@ En el código Python se usan los atributos `Category.categoria_id`,
 
 ### `drr_tproducto` (antes `products`)
 
-Datos comunes del producto. Precios e inventario se definen por marca en
+Datos comunes del producto. La imagen general se muestra en el catálogo;
+precios, inventario e imágenes específicas por marca se definen en
 `drr_tproducto_marca`.
 
 | Columna | Tipo PostgreSQL | Nulo | Claves / restricciones | Descripción |
@@ -96,6 +97,8 @@ el inventario independiente de esa combinación.
 | `proma_precio_mayor` | `NUMERIC(12, 2)` | Sí | `ck_product_brand_wholesale_pair` | Precio de venta al mayor; sigue siendo nullable en la base para preservar opciones heredadas sin precio. |
 | `proma_cantidad_min_mayor` | `INTEGER` | Sí | — | Campo legado deprecado; se conserva por compatibilidad y no interviene en la regla de precios. |
 | `proma_existencia` | `INTEGER` | No | `ck_product_brand_stock_nonnegative` | Inventario independiente para la marca. |
+| `proma_imagen_url` | `VARCHAR(2048)` | Sí | — | URL HTTPS opcional de la imagen de esta combinación producto-marca. |
+| `proma_imagen_key` | `VARCHAR(64)` | Sí | — | Nombre aleatorio del WebP de esta marca en el volumen persistente, servido por `/media/`. |
 
 El precio al mayor debe ser no negativo y no menor que el precio de costo. La
 administración exige configurarlo para cada marca seleccionada; las asociaciones
@@ -109,7 +112,10 @@ detal se conserva como referencia, y la ganancia porcentual potencial se calcula
 como `(detal - mayor) / mayor × 100`; no se calcula cuando el precio mayor es
 cero. La antigua `proma_cantidad_min_mayor` se conserva, pero no se consulta ni
 se edita. La clave primaria compuesta evita asociar dos veces la misma marca a
-un producto.
+un producto. Cada asociación puede almacenar una imagen propia: el detalle del
+producto presenta la imagen de la marca seleccionada, con la imagen general del
+producto como alternativa; el catálogo sigue usando exclusivamente la imagen
+general.
 
 ### `drr_tproducto_categoria` (antes `product_categories`)
 
@@ -287,3 +293,7 @@ La migración
 [`migrations/versions/0016_wholesale_by_cart_amount.py`](../migrations/versions/0016_wholesale_by_cart_amount.py)
 relaja la restricción mayorista para permitir precios sin cantidad mínima por
 producto; los valores existentes de `proma_cantidad_min_mayor` se conservan.
+La migración
+[`migrations/versions/0017_product_brand_images.py`](../migrations/versions/0017_product_brand_images.py)
+agrega `proma_imagen_url` y `proma_imagen_key` a `drr_tproducto_marca`, sin
+modificar la imagen general ni las imágenes existentes de productos.

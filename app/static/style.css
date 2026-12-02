@@ -110,6 +110,7 @@ textarea { resize: vertical; }
 .breadcrumbs { display: flex; gap: 10px; margin: 0 0 28px; color: var(--ink-soft); font-size: 12px; }
 .product-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: clamp(28px, 6vw, 82px); align-items: start; }
 .detail-visual { aspect-ratio: 1 / .9; display: grid; place-items: center; overflow: hidden; border-radius: 24px; background: #e8eee6; }
+.detail-visual [hidden] { display: none; }
 .detail-copy { padding-top: 16px; }
 .detail-copy h1 { margin: 12px 0; font-size: clamp(30px, 4vw, 44px); line-height: 1.05; letter-spacing: -.05em; }
 .product-modal { width: min(1000px, calc(100% - 32px)); max-width: none; max-height: min(90vh, 900px); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px #172b3240; }

@@ -7,6 +7,9 @@ function initProductDetail(root) {
   const wholesalePriceVes = root.querySelector("#detail-wholesale-ves");
   const retailComparison = root.querySelector("#detail-retail-comparison");
   const stockNote = root.querySelector("#detail-stock-note");
+  const brandImage = root.querySelector("#product-brand-image");
+  const imagePlaceholder = root.querySelector("[data-product-placeholder]");
+  const generalImage = brandImage?.dataset.generalImage ?? "";
   const quantity = root.querySelector("#quantity");
   const addButton = root.querySelector("#add-to-cart-button");
   const decrementButton = root.querySelector("[data-quantity-decrement]");
@@ -47,6 +50,21 @@ function initProductDetail(root) {
       `Al detal: $${option.dataset.retail} / Bs. ${option.dataset.retailVes} · ` +
       `Diferencia detal−mayor: ${differenceLabel} USD · ` +
       `Ganancia potencial: ${gain}`;
+    if (brandImage && imagePlaceholder) {
+      const selectedImage = option.dataset.image || generalImage;
+      const productName =
+        root.querySelector("#product-detail-title")?.textContent ?? "";
+      brandImage.alt = `${productName} · ${option.dataset.brand}`;
+      if (selectedImage) {
+        brandImage.src = selectedImage;
+        brandImage.hidden = false;
+        imagePlaceholder.hidden = true;
+      } else {
+        brandImage.removeAttribute("src");
+        brandImage.hidden = true;
+        imagePlaceholder.hidden = false;
+      }
+    }
     stockNote.textContent = stock
       ? `${stock} unidades disponibles de ${option.dataset.brand}`
       : "Agotado por ahora";

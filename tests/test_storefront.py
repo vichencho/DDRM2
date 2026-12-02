@@ -248,6 +248,195 @@ def test_admin_can_upload_replace_and_remove_product_image(store, tmp_path):
     assert legacy_url in client.get("/").text
 
 
+def test_admin_can_manage_brand_images_without_changing_general_product_image(
+    store, tmp_path
+):
+    client, sessions = store
+    login_page = client.get("/admin/login")
+    login = client.post(
+        "/admin/login",
+        data={
+            "csrf": csrf_from(login_page.text),
+            "username": "store-admin",
+            "password": "test-password-with-14-chars",
+        },
+        follow_redirects=False,
+    )
+    assert login.status_code == 303
+
+    def png(color):
+        buffer = BytesIO()
+        Image.new("RGB", (24, 18), color).save(buffer, format="PNG")
+        return buffer.getvalue()
+
+    products_page = client.get("/admin/products")
+    fields = {
+        "csrf": csrf_from(products_page.text),
+        "name": "Producto con imagen por marca",
+        "description": "Prueba de imagen específica de marca",
+        "category_id": "",
+        "image_url": "",
+        "marca_id": ["1"],
+        "retail_price_1": "8.00",
+        "stock_1": "20",
+        "wholesale_price_1": "7.00",
+    }
+    created = client.post(
+        "/admin/products",
+        data=fields,
+        files={
+            "image_file": ("product.png", png((20, 60, 120)), "image/png"),
+            "brand_image_file_1": (
+                "brand.png",
+                png((160, 30, 40)),
+                "image/png",
+            ),
+        },
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+
+    with sessions() as db:
+        product = db.scalar(
+            select(Product).where(
+                Product.producto_slug == "producto-con-imagen-por-marca"
+            )
+        )
+        assert product is not None
+        product_id = product.producto_id
+        general_image_key = product.producto_imagen_key
+        option = product.brand_options[0]
+        original_brand_image_key = option.proma_imagen_key
+    assert general_image_key is not None
+    assert original_brand_image_key is not None
+    assert original_brand_image_key != general_image_key
+    with sessions() as db:
+        shared_brand = Brand(
+            marca_marca="Marca con imagen compartida",
+            marca_slug="marca-con-imagen-compartida",
+            marca_orden=1,
+        )
+        shared_product = Product(
+            producto_producto="Producto de referencia de imagen",
+            producto_slug="producto-referencia-imagen",
+            producto_descripcion="",
+            producto_activo=True,
+            brand_options=[
+                ProductBrand(
+                    brand=shared_brand,
+                    proma_precio_unitario=Decimal("8.00"),
+                    proma_precio_costo=Decimal("5.00"),
+                    proma_precio_mayor=Decimal("7.00"),
+                    proma_existencia=10,
+                    proma_imagen_key=original_brand_image_key,
+                )
+            ],
+        )
+        db.add(shared_product)
+        db.commit()
+
+    detail = client.get("/products/producto-con-imagen-por-marca")
+    assert f'src="/media/{original_brand_image_key}"' in detail.text
+    assert f'data-general-image="/media/{general_image_key}"' in detail.text
+    assert f'data-image="/media/{original_brand_image_key}"' in detail.text
+
+    edit_page = client.get(f"/admin/products/{product_id}/edit")
+    assert (
+        'name="brand_image_url_1" type="url" maxlength="2048" value=""'
+        in edit_page.text
+    )
+    replaced = client.post(
+        f"/admin/products/{product_id}/edit",
+        data={
+            "csrf": csrf_from(edit_page.text),
+            "name": "Producto con imagen por marca",
+            "description": "Prueba de imagen específica de marca",
+            "category_id": "",
+            "image_url": "",
+            "marca_id": ["1"],
+            "retail_price_1": "8.00",
+            "stock_1": "20",
+            "wholesale_price_1": "7.00",
+        },
+        files={
+            "brand_image_file_1": (
+                "replacement.png",
+                png((40, 120, 60)),
+                "image/png",
+            )
+        },
+        follow_redirects=False,
+    )
+    assert replaced.status_code == 303
+    with sessions() as db:
+        product = db.get(Product, product_id)
+        assert product is not None
+        replacement_image_key = product.brand_options[0].proma_imagen_key
+        assert product.producto_imagen_key == general_image_key
+    assert replacement_image_key is not None
+    assert replacement_image_key != original_brand_image_key
+    assert (tmp_path / "product-images" / original_brand_image_key).exists()
+    assert (tmp_path / "product-images" / replacement_image_key).exists()
+
+    edit_page = client.get(f"/admin/products/{product_id}/edit")
+    removed = client.post(
+        f"/admin/products/{product_id}/edit",
+        data={
+            "csrf": csrf_from(edit_page.text),
+            "name": "Producto con imagen por marca",
+            "description": "Prueba de imagen específica de marca",
+            "category_id": "",
+            "image_url": "",
+            "marca_id": ["1"],
+            "retail_price_1": "8.00",
+            "stock_1": "20",
+            "wholesale_price_1": "7.00",
+            "brand_remove_image_1": "on",
+        },
+        follow_redirects=False,
+    )
+    assert removed.status_code == 303
+    with sessions() as db:
+        product = db.get(Product, product_id)
+        assert product is not None
+        assert product.producto_imagen_key == general_image_key
+        assert product.brand_options[0].proma_imagen_key is None
+    assert not (tmp_path / "product-images" / replacement_image_key).exists()
+
+    detail_after_removal = client.get("/products/producto-con-imagen-por-marca")
+    assert f'src="/media/{general_image_key}"' in detail_after_removal.text
+    assert 'data-image=""' in detail_after_removal.text
+
+    external_url = "https://images.example.test/brand.jpg"
+    edit_page = client.get(f"/admin/products/{product_id}/edit")
+    external_image = client.post(
+        f"/admin/products/{product_id}/edit",
+        data={
+            "csrf": csrf_from(edit_page.text),
+            "name": "Producto con imagen por marca",
+            "description": "Prueba de imagen específica de marca",
+            "category_id": "",
+            "image_url": "",
+            "marca_id": ["1"],
+            "retail_price_1": "8.00",
+            "stock_1": "20",
+            "wholesale_price_1": "7.00",
+            "brand_image_url_1": external_url,
+        },
+        follow_redirects=False,
+    )
+    assert external_image.status_code == 303
+    with sessions() as db:
+        product = db.get(Product, product_id)
+        assert product is not None
+        assert product.producto_imagen_key == general_image_key
+        assert product.brand_options[0].proma_imagen_key is None
+        assert product.brand_options[0].proma_imagen_url == external_url
+    external_detail = client.get("/products/producto-con-imagen-por-marca")
+    assert f'src="{external_url}"' in external_detail.text
+    assert f'data-image="{external_url}"' in external_detail.text
+
+
 def test_catalog_search_ignores_stopwords_accents_and_separators(store):
     client, sessions = store
     with sessions() as db:
