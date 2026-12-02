@@ -3,12 +3,9 @@ function initProductDetail(root) {
   if (!brandSelect) {
     return;
   }
-  const retailPrice = root.querySelector("#detail-retail-usd");
-  const retailPriceVes = root.querySelector("#detail-retail-ves");
-  const wholesalePanel = root.querySelector("#wholesale-panel");
-  const wholesalePrice = root.querySelector("#detail-wholesale-price");
+  const wholesalePrice = root.querySelector("#detail-wholesale-usd");
   const wholesalePriceVes = root.querySelector("#detail-wholesale-ves");
-  const wholesaleMinimum = root.querySelector("#detail-wholesale-minimum");
+  const retailComparison = root.querySelector("#detail-retail-comparison");
   const stockNote = root.querySelector("#detail-stock-note");
   const quantity = root.querySelector("#quantity");
   const addButton = root.querySelector("#add-to-cart-button");
@@ -36,21 +33,20 @@ function initProductDetail(root) {
   brandSelect.addEventListener("change", () => {
     const option = brandSelect.selectedOptions[0];
     const stock = Number(option.dataset.stock);
-    const currency = brandSelect.dataset.currency;
-
-    retailPrice.textContent = `$${option.dataset.retail}`;
-    retailPriceVes.textContent = `Bs. ${option.dataset.retailVes} al detal`;
-    wholesalePanel.hidden =
-      !option.dataset.wholesale || !option.dataset.minimumCart;
-    wholesalePrice.textContent = option.dataset.wholesale
-      ? `$${option.dataset.wholesale}`
-      : "";
-    wholesalePriceVes.textContent = option.dataset.wholesaleVes
-      ? `Bs. ${option.dataset.wholesaleVes}`
-      : "";
-    wholesaleMinimum.textContent = option.dataset.minimumCart
-      ? `Se aplica si el total candidato del carrito alcanza $${option.dataset.minimumCart} (Bs. ${option.dataset.minimumCartVes}), usando los precios mayoristas disponibles.`
-      : "";
+    wholesalePrice.textContent = `$${option.dataset.wholesale}`;
+    wholesalePriceVes.textContent =
+      `Bs. ${option.dataset.wholesaleVes} · Precio al mayor`;
+    const difference = option.dataset.difference;
+    const differenceLabel = difference.startsWith("-")
+      ? `-$${difference.slice(1)}`
+      : `+$${difference}`;
+    const gain = option.dataset.gainPercent
+      ? `${option.dataset.gainPercent}%`
+      : "No calculable";
+    retailComparison.textContent =
+      `Al detal: $${option.dataset.retail} / Bs. ${option.dataset.retailVes} · ` +
+      `Diferencia detal−mayor: ${differenceLabel} USD · ` +
+      `Ganancia potencial: ${gain}`;
     stockNote.textContent = stock
       ? `${stock} unidades disponibles de ${option.dataset.brand}`
       : "Agotado por ahora";

@@ -1,6 +1,6 @@
 # DISTRIBUIDORA DRM
 
-Catálogo y pedidos para ventas al detal y al mayor. El proyecto usa FastAPI,
+Catálogo y pedidos para ventas exclusivamente al mayor. El proyecto usa FastAPI,
 plantillas Jinja, SQLAlchemy y PostgreSQL. La interfaz y los datos de ejemplo
 son originales; no incorpora recursos ni contenido del sitio analizado.
 
@@ -73,21 +73,25 @@ edición del producto.
 
 ## Precios y pedidos
 
-Cada producto puede asociarse a varias marcas, cada una con su propio precio al
-detal, precio de costo, precio mayorista opcional y existencia. Los precios
-mayoristas se aplican a todas las líneas elegibles cuando el total candidato
-del carrito, calculado con los precios mayoristas disponibles (y al detal para
-las líneas sin mayorista), en USD, alcanza el parámetro
-`MINMONMAYR` de secuencia `1`. Así, el total final de la venta mayorista no
-queda por debajo del umbral. La antigua cantidad mínima por producto queda
+Cada producto puede asociarse a varias marcas, cada una con precio de costo,
+precio al detal de referencia, precio al mayor y existencia propios. La
+aplicación cobra siempre el precio al mayor; las marcas sin ese precio se
+excluyen de la compra hasta que se configure. Para confirmar un pedido, el total
+calculado exclusivamente con precios mayoristas debe alcanzar el monto mínimo
+en USD del parámetro `MINMONMAYR`, secuencia `1`. El carrito se puede editar
+mientras no alcance ese mínimo, pero no se puede abrir ni confirmar el checkout.
+El catálogo destaca el precio al mayor y muestra el precio al detal como
+referencia junto con la diferencia en USD y la ganancia porcentual potencial,
+calculada como `(detal - mayor) / mayor × 100`; si el precio mayor es cero, el
+porcentaje no se calcula. La antigua cantidad mínima por producto queda
 deprecada y no participa en el cálculo. El catálogo muestra una sola tarjeta
 por producto y toma el precio principal de la marca con menor prioridad
 configurada; en el detalle se elige la marca deseada. El servidor vuelve a
-calcular precios e inventario por marca al confirmar el pedido; no confía en
-importes enviados por el navegador. Las unidades se descuentan del inventario
-de esa marca al crear un pedido pendiente y se devuelven al cancelarlo desde
-administración; no hay caducidad automática de reservas. Los precios e
-inventarios existentes se migran a la marca «General».
+validar precios, mínimo e inventario por marca al confirmar el pedido; no confía
+en importes enviados por el navegador. Las unidades se descuentan del
+inventario de esa marca al crear un pedido pendiente y se devuelven al
+cancelarlo desde administración; no hay caducidad automática de reservas. Los
+precios e inventarios existentes se migran a la marca «General».
 
 El checkout registra el pedido y ofrece una opción de contacto por WhatsApp
 cuando se configura `WHATSAPP_PHONE`. Aún no se procesan pagos en línea.

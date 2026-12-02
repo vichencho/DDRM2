@@ -55,13 +55,11 @@ async function saveCartQuantity(form, quantity) {
         continue;
       }
       line.querySelector("[data-cart-unit-price]").textContent =
-        `$${updatedLine.unit_price_usd} / Bs. ${updatedLine.unit_price_ves} por unidad`;
+        `Mayor: $${updatedLine.unit_price_usd} / Bs. ${updatedLine.unit_price_ves} por unidad`;
       line.querySelector("[data-line-total-usd]").textContent =
         `$${updatedLine.line_total_usd}`;
       line.querySelector("[data-line-total-ves]").textContent =
         `Bs. ${updatedLine.line_total_ves}`;
-      line.querySelector("[data-wholesale-note]").hidden =
-        !updatedLine.wholesale_applied;
     }
     document.querySelector("[data-cart-total-usd]").textContent =
       `$${result.cart_total_usd}`;
@@ -76,6 +74,23 @@ async function saveCartQuantity(form, quantity) {
     if (wholesaleCandidateUsd && wholesaleCandidateVes) {
       wholesaleCandidateUsd.textContent = result.candidate_wholesale_total_usd;
       wholesaleCandidateVes.textContent = result.candidate_wholesale_total_ves;
+    }
+    const checkoutButton = document.querySelector("[data-checkout-button]");
+    if (checkoutButton) {
+      checkoutButton.disabled = !result.can_checkout;
+    }
+    const wholesaleStatus = document.querySelector("[data-wholesale-status]");
+    if (wholesaleStatus) {
+      if (!result.wholesale_minimum_configured) {
+        wholesaleStatus.textContent =
+          "No se puede confirmar el pedido: falta configurar el monto mínimo mayorista.";
+      } else if (result.can_checkout) {
+        wholesaleStatus.textContent =
+          `El monto mínimo de $${result.wholesale_minimum_usd} USD está alcanzado; puedes continuar.`;
+      } else {
+        wholesaleStatus.textContent =
+          `Faltan $${result.minimum_gap_usd} USD (Bs. ${result.minimum_gap_ves}) para alcanzar el mínimo mayorista.`;
+      }
     }
     document.querySelector(".site-nav .cart-count").textContent =
       String(result.cart_count);
@@ -94,6 +109,13 @@ async function saveCartQuantity(form, quantity) {
       Number(input.value) >= maximum;
   }
 }
+
+document.querySelector("[data-checkout-button]")?.addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  if (button instanceof HTMLButtonElement && !button.disabled) {
+    window.location.assign("/checkout");
+  }
+});
 
 document.addEventListener("click", (event) => {
   const button = event.target instanceof Element

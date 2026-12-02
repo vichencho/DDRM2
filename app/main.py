@@ -31,7 +31,12 @@ from app.models import (
     ProductBrand,
     SystemParameter,
 )
-from app.pricing import line_total, unit_price, wholesale_cart_total
+from app.pricing import (
+    customer_price_comparison,
+    line_total,
+    unit_price,
+    wholesale_cart_total,
+)
 from app.security import (
     csrf_token,
     current_admin,
@@ -73,6 +78,18 @@ def product_image_url(product: Product) -> str | None:
 
 
 templates.env.globals["product_image_url"] = product_image_url
+templates.env.globals["customer_price_comparison"] = customer_price_comparison
+
+
+def purchasable_brand_options(product: Product) -> list[ProductBrand]:
+    return sorted(
+        (
+            option
+            for option in product.brand_options
+            if option.proma_precio_mayor is not None
+        ),
+        key=lambda option: (option.brand.marca_orden, option.marca_id),
+    )
 
 
 async def read_product_image(form) -> bytes | None:
@@ -268,6 +285,8 @@ def normalize_cart(db: Session, cart: dict[str, int]) -> dict[str, int]:
         )
         if option is None:
             continue
+        if option.proma_precio_mayor is None:
+            continue
         normalized_key = cart_key(slug, option.marca_id)
         normalized[normalized_key] = normalized.get(normalized_key, 0) + quantity
     return normalized
@@ -295,18 +314,15 @@ def cart_lines(db: Session, cart: dict[str, int]) -> list[dict[str, object]]:
             (item for item in product.brand_options if item.marca_id == brand_id),
             None,
         )
-        if option is None or type(quantity) is not int or not 0 < quantity <= MAX_LINE_QUANTITY:
+        if (
+            option is None
+            or option.proma_precio_mayor is None
+            or type(quantity) is not int
+            or not 0 < quantity <= MAX_LINE_QUANTITY
+        ):
             continue
         line_details.append((product, option, quantity))
 
-    candidate_wholesale_total = wholesale_cart_total(
-        (option, quantity) for _, option, quantity in line_details
-    )
-    minimum_amount = wholesale_cart_minimum(db)
-    wholesale_eligible = (
-        minimum_amount is not None
-        and candidate_wholesale_total >= minimum_amount
-    )
     lines = []
     for product, option, quantity in line_details:
         lines.append(
@@ -317,15 +333,11 @@ def cart_lines(db: Session, cart: dict[str, int]) -> list[dict[str, object]]:
                 "brand_id": option.marca_id,
                 "quantity": quantity,
                 "cart_key": cart_key(product.producto_slug, option.marca_id),
-                "unit_price": unit_price(
-                    option, quantity, wholesale_eligible=wholesale_eligible
-                ),
-                "total": line_total(
-                    option, quantity, wholesale_eligible=wholesale_eligible
-                ),
-                "wholesale_applied": (
-                    wholesale_eligible and option.proma_precio_mayor is not None
-                ),
+                "unit_price": unit_price(option, quantity),
+                "retail_price": option.proma_precio_unitario,
+                "price_comparison": customer_price_comparison(option),
+                "total": line_total(option, quantity),
+                "wholesale_applied": True,
             }
         )
     return lines
@@ -431,13 +443,18 @@ def create_app(
         selected_category = next(
             (item for item in categories if item.categoria_slug == category), None
         )
-        main_variants = {
-            product.producto_id: min(
-                product.brand_options,
-                key=lambda option: (option.brand.marca_orden, option.marca_id),
-            )
+        sellable_options = {
+            product.producto_id: purchasable_brand_options(product)
             for product in products
-            if product.brand_options
+        }
+        main_variants = {
+            product_id: options[0]
+            for product_id, options in sellable_options.items()
+            if options
+        }
+        wholesale_stocks = {
+            product_id: sum(option.proma_existencia for option in options)
+            for product_id, options in sellable_options.items()
         }
         cart = normalize_cart(db, request.session.get("cart", {}))
         request.session["cart"] = cart
@@ -463,6 +480,7 @@ def create_app(
                 products=products,
                 categories=categories,
                 main_variants=main_variants,
+                wholesale_stocks=wholesale_stocks,
                 catalog_quantities=catalog_quantities,
                 query=search_query,
                 selected_category=selected_category,
@@ -495,10 +513,7 @@ def create_app(
                 ves_rate=current_exchange_rate(db),
                 wholesale_minimum_amount=wholesale_cart_minimum(db),
                 product=product,
-                brand_options=sorted(
-                    product.brand_options,
-                    key=lambda option: (option.brand.marca_orden, option.marca_id),
-                ),
+                brand_options=purchasable_brand_options(product),
             ),
         )
 
@@ -528,10 +543,7 @@ def create_app(
                 ves_rate=current_exchange_rate(db),
                 wholesale_minimum_amount=wholesale_cart_minimum(db),
                 product=product,
-                brand_options=sorted(
-                    product.brand_options,
-                    key=lambda option: (option.brand.marca_orden, option.marca_id),
-                ),
+                brand_options=purchasable_brand_options(product),
             ),
         )
 
@@ -544,6 +556,7 @@ def create_app(
         candidate_wholesale_total = wholesale_cart_total(
             (line["brand_option"], line["quantity"]) for line in lines
         )
+        minimum_amount = wholesale_cart_minimum(db)
         return templates.TemplateResponse(
             request=request,
             name="cart.html",
@@ -553,8 +566,12 @@ def create_app(
                 ves_rate=current_exchange_rate(db),
                 lines=lines,
                 total=total,
-                wholesale_minimum_amount=wholesale_cart_minimum(db),
+                wholesale_minimum_amount=minimum_amount,
                 candidate_wholesale_total=candidate_wholesale_total,
+                can_checkout=(
+                    minimum_amount is not None
+                    and candidate_wholesale_total >= minimum_amount
+                ),
             ),
         )
 
@@ -579,6 +596,11 @@ def create_app(
         brand_option = db.get(ProductBrand, (product.producto_id, brand_id))
         if brand_option is None:
             raise HTTPException(status_code=404, detail="Product brand not found")
+        if brand_option.proma_precio_mayor is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Esta marca no tiene un precio mayorista configurado.",
+            )
         cart = normalize_cart(db, request.session.get("cart", {}))
         key = cart_key(slug, brand_id)
         next_quantity = cart.get(key, 0) + quantity
@@ -622,6 +644,11 @@ def create_app(
             if product is not None
             else None
         )
+        if brand_option is not None and brand_option.proma_precio_mayor is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Esta marca no tiene un precio mayorista configurado.",
+            )
         if product is None or brand_option is None or key not in cart:
             raise HTTPException(status_code=404, detail="Cart item not found")
         if (
@@ -639,6 +666,7 @@ def create_app(
             candidate_wholesale_total = wholesale_cart_total(
                 (line["brand_option"], line["quantity"]) for line in lines
             )
+            minimum_amount = wholesale_cart_minimum(db)
             exchange_rate = current_exchange_rate(db)
             return JSONResponse(
                 {
@@ -656,10 +684,33 @@ def create_app(
                     "candidate_wholesale_total_ves": bolivars(
                         candidate_wholesale_total, exchange_rate
                     ),
-                    "wholesale_applied": any(
-                        line["cart_key"] == key and line["wholesale_applied"]
-                        for line in lines
+                    "can_checkout": (
+                        minimum_amount is not None
+                        and candidate_wholesale_total >= minimum_amount
                     ),
+                    "wholesale_minimum_configured": minimum_amount is not None,
+                    "wholesale_minimum_usd": (
+                        money(minimum_amount) if minimum_amount is not None else None
+                    ),
+                    "wholesale_minimum_ves": (
+                        bolivars(minimum_amount, exchange_rate)
+                        if minimum_amount is not None
+                        else None
+                    ),
+                    "minimum_gap_usd": (
+                        money(max(minimum_amount - candidate_wholesale_total, Decimal("0.00")))
+                        if minimum_amount is not None
+                        else None
+                    ),
+                    "minimum_gap_ves": (
+                        bolivars(
+                            max(minimum_amount - candidate_wholesale_total, Decimal("0.00")),
+                            exchange_rate,
+                        )
+                        if minimum_amount is not None
+                        else None
+                    ),
+                    "wholesale_applied": True,
                     "lines": [
                         {
                             "slug": line["product"].producto_slug,
@@ -672,7 +723,7 @@ def create_app(
                             "line_total_ves": bolivars(
                                 line["total"], exchange_rate
                             ),
-                            "wholesale_applied": line["wholesale_applied"],
+                            "wholesale_applied": True,
                         }
                         for line in lines
                     ],
@@ -719,6 +770,9 @@ def create_app(
         candidate_wholesale_total = wholesale_cart_total(
             (line["brand_option"], line["quantity"]) for line in lines
         )
+        minimum_amount = wholesale_cart_minimum(db)
+        if minimum_amount is None or candidate_wholesale_total < minimum_amount:
+            return RedirectResponse("/cart", status_code=status.HTTP_303_SEE_OTHER)
         return templates.TemplateResponse(
             request=request,
             name="checkout.html",
@@ -728,7 +782,7 @@ def create_app(
                 ves_rate=current_exchange_rate(db),
                 lines=lines,
                 total=total,
-                wholesale_minimum_amount=wholesale_cart_minimum(db),
+                wholesale_minimum_amount=minimum_amount,
                 candidate_wholesale_total=candidate_wholesale_total,
                 error=None,
             ),
@@ -794,6 +848,11 @@ def create_app(
                 raise HTTPException(
                     status_code=409, detail="A product brand is no longer available"
                 )
+            if option.proma_precio_mayor is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="A product brand no longer has a wholesale price configured",
+                )
             if option.proma_existencia < quantity:
                 raise HTTPException(
                     status_code=409,
@@ -805,17 +864,24 @@ def create_app(
             (option, quantity) for _, option, quantity in valid_entries
         )
         minimum_amount = wholesale_cart_minimum(db)
-        wholesale_eligible = (
-            minimum_amount is not None
-            and candidate_wholesale_total >= minimum_amount
-        )
+        if minimum_amount is None:
+            raise HTTPException(
+                status_code=503,
+                detail="El monto mínimo para ventas al mayor no está configurado.",
+            )
+        if candidate_wholesale_total < minimum_amount:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"El pedido debe alcanzar el mínimo mayorista de "
+                    f"${money(minimum_amount)} USD."
+                ),
+            )
 
         items: list[OrderItem] = []
         total = Decimal("0.00")
         for product, option, quantity in valid_entries:
-            price = unit_price(
-                option, quantity, wholesale_eligible=wholesale_eligible
-            )
+            price = unit_price(option, quantity)
             total += price * quantity
             option.proma_existencia -= quantity
             items.append(
@@ -1169,7 +1235,11 @@ def create_app(
                 )
             if stock < 0 or stock > 2_147_483_647:
                 raise ValueError(f"El inventario de {brand_by_id[brand_id].marca_marca} no es válido")
-            if wholesale is not None and (
+            if wholesale is None:
+                raise ValueError(
+                    f"El precio mayorista de {brand_by_id[brand_id].marca_marca} es obligatorio para vender este producto"
+                )
+            if (
                 not wholesale.is_finite()
                 or wholesale < 0
                 or wholesale > Decimal("9999999999.99")
@@ -1177,7 +1247,7 @@ def create_app(
                 raise ValueError(
                     f"Los datos mayoristas de {brand_by_id[brand_id].marca_marca} no son válidos"
                 )
-            if wholesale is not None and wholesale < cost:
+            if wholesale < cost:
                 raise ValueError(
                     f"El precio mayorista de {brand_by_id[brand_id].marca_marca} no puede ser menor que su precio de costo"
                 )
@@ -1186,11 +1256,7 @@ def create_app(
                     "marca_id": brand_id,
                     "proma_precio_unitario": retail.quantize(Decimal("0.01")),
                     "proma_precio_costo": cost.quantize(Decimal("0.01")),
-                    "proma_precio_mayor": (
-                        wholesale.quantize(Decimal("0.01"))
-                        if wholesale is not None
-                        else None
-                    ),
+                    "proma_precio_mayor": wholesale.quantize(Decimal("0.01")),
                     "proma_existencia": stock,
                 }
             )

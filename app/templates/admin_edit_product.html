@@ -30,7 +30,7 @@
         </datalist>
         <button class="button button-outline" type="button" data-brand-add>Agregar marca</button>
       </div>
-      <p class="field-hint">Agrega solo las marcas que tendrá este producto; sus precios e inventario se configuran por separado.</p>
+      <p class="field-hint">Agrega solo las marcas que tendrá este producto. Cada marca vendible debe tener un precio mayorista configurado; el precio al detal se conserva como referencia.</p>
       <p class="sr-only" data-brand-status aria-live="polite"></p>
     </div>
     <div class="brand-option-list" data-brand-list>
@@ -44,7 +44,7 @@
             <div><label for="cost-{{ brand.marca_id }}">Precio de costo ({{ currency }})</label><input id="cost-{{ brand.marca_id }}" name="cost_price_{{ brand.marca_id }}" type="number" min="0" step="0.01" value="{{ option.proma_precio_costo if option is defined else '0.00' }}" required></div>
             <div><label for="stock-{{ brand.marca_id }}">Existencia de esta marca</label><input id="stock-{{ brand.marca_id }}" name="stock_{{ brand.marca_id }}" type="number" min="0" value="{{ option.proma_existencia if option is defined else 0 }}"></div>
             <div><label for="retail-{{ brand.marca_id }}">Precio al detal ({{ currency }})</label><input id="retail-{{ brand.marca_id }}" name="retail_price_{{ brand.marca_id }}" type="number" min="0" step="0.01" value="{{ option.proma_precio_unitario if option is defined else '' }}"></div>
-            <div><label for="wholesale-{{ brand.marca_id }}">Precio mayorista (opcional)</label><input id="wholesale-{{ brand.marca_id }}" name="wholesale_price_{{ brand.marca_id }}" type="number" min="0" step="0.01" value="{{ option.proma_precio_mayor if option is defined and option.proma_precio_mayor is not none else '' }}"></div>
+            <div><label for="wholesale-{{ brand.marca_id }}">Precio al mayor ({{ currency }})</label><input id="wholesale-{{ brand.marca_id }}" name="wholesale_price_{{ brand.marca_id }}" type="number" min="0" step="0.01" value="{{ option.proma_precio_mayor if option is defined and option.proma_precio_mayor is not none else '' }}" required></div>
           </div>
         </details>
       </fieldset>

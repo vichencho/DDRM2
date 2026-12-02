@@ -3,7 +3,12 @@ from decimal import Decimal
 import pytest
 
 from app.models import ProductBrand
-from app.pricing import line_total, unit_price
+from app.pricing import (
+    customer_price_comparison,
+    line_total,
+    unit_price,
+    wholesale_cart_total,
+)
 
 
 def make_product_brand() -> ProductBrand:
@@ -15,24 +20,39 @@ def make_product_brand() -> ProductBrand:
     )
 
 
-def test_retail_price_applies_without_cart_wholesale_eligibility():
-    assert unit_price(make_product_brand(), 6) == Decimal("10.00")
+def test_sales_always_use_wholesale_price_and_ignore_legacy_minimum_quantity():
+    option = make_product_brand()
+
+    assert unit_price(option, 1) == Decimal("8.25")
+    assert line_total(option, 3) == Decimal("24.75")
+    assert wholesale_cart_total([(option, 3)]) == Decimal("24.75")
 
 
-def test_wholesale_price_applies_when_cart_is_eligible():
-    assert unit_price(make_product_brand(), 1, wholesale_eligible=True) == Decimal("8.25")
-    assert (
-        line_total(make_product_brand(), 1, wholesale_eligible=True)
-        == Decimal("8.25")
-    )
+def test_missing_wholesale_price_is_not_sellable():
+    option = make_product_brand()
+    option.proma_precio_mayor = None
+
+    with pytest.raises(ValueError, match="wholesale price is not configured"):
+        unit_price(option, 1)
+    with pytest.raises(ValueError, match="wholesale price is not configured"):
+        wholesale_cart_total([(option, 1)])
 
 
-def test_products_without_wholesale_price_keep_retail_price():
-    product = make_product_brand()
-    product.proma_precio_mayor = None
-    product.proma_cantidad_min_mayor = None
+def test_customer_gain_compares_retail_with_wholesale_price():
+    comparison = customer_price_comparison(make_product_brand())
 
-    assert unit_price(product, 8, wholesale_eligible=True) == Decimal("10.00")
+    assert comparison.difference_usd == Decimal("1.75")
+    assert comparison.gain_percent == Decimal("21.21")
+
+
+def test_zero_wholesale_price_has_no_calculable_gain_percentage():
+    option = make_product_brand()
+    option.proma_precio_mayor = Decimal("0.00")
+
+    comparison = customer_price_comparison(option)
+
+    assert comparison.difference_usd == Decimal("10.00")
+    assert comparison.gain_percent is None
 
 
 @pytest.mark.parametrize("quantity", [0, -1])

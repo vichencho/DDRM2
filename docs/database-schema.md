@@ -93,18 +93,23 @@ el inventario independiente de esa combinación.
 | `marca_id` | `INTEGER` | No | PK compuesta; FK a `drr_tmarca.marca_id` (`ON DELETE RESTRICT`); índice `ix_drr_tproducto_marca_marca_id` | Marca asociada. |
 | `proma_precio_unitario` | `NUMERIC(12, 2)` | No | `ck_product_brand_retail_price_nonnegative` | Precio al detal de la marca. |
 | `proma_precio_costo` | `NUMERIC(12, 2)` | No | `ck_product_brand_cost_price_nonnegative` | Precio de costo de la marca. |
-| `proma_precio_mayor` | `NUMERIC(12, 2)` | Sí | `ck_product_brand_wholesale_pair` | Precio mayorista opcional de la marca. |
+| `proma_precio_mayor` | `NUMERIC(12, 2)` | Sí | `ck_product_brand_wholesale_pair` | Precio de venta al mayor; sigue siendo nullable en la base para preservar opciones heredadas sin precio. |
 | `proma_cantidad_min_mayor` | `INTEGER` | Sí | — | Campo legado deprecado; se conserva por compatibilidad y no interviene en la regla de precios. |
 | `proma_existencia` | `INTEGER` | No | `ck_product_brand_stock_nonnegative` | Inventario independiente para la marca. |
 
-El precio mayorista es opcional y, si está definido, debe ser no negativo y no
-menor que el precio de costo. Se aplica a todas las líneas con precio mayorista
-si el total candidato del carrito calculado con los precios mayoristas
-disponibles (y al detal para líneas sin mayorista) alcanza el monto en USD de
-`drr_tparametro` (`parametro_grupo = 'MINMONMAYR'`,
-`parametro_secuencia = 1`, `parametro_tipodato = 'NUMBER'`). La antigua
-`proma_cantidad_min_mayor` se conserva, pero no se consulta ni se edita. La clave
-primaria compuesta evita asociar dos veces la misma marca a un producto.
+El precio al mayor debe ser no negativo y no menor que el precio de costo. La
+administración exige configurarlo para cada marca seleccionada; las asociaciones
+heredadas que aún lo tienen nulo no están disponibles en catálogo ni pueden
+agregarse al carrito. Todos los pedidos usan siempre este precio. Para confirmar,
+el total mayorista debe alcanzar el mínimo en USD de `drr_tparametro`
+(`parametro_grupo = 'MINMONMAYR'`, `parametro_secuencia = 1`,
+`parametro_tipodato = 'NUMBER'`); por debajo de ese monto el carrito sigue
+editable, pero el checkout y la creación del pedido se bloquean. El precio al
+detal se conserva como referencia, y la ganancia porcentual potencial se calcula
+como `(detal - mayor) / mayor × 100`; no se calcula cuando el precio mayor es
+cero. La antigua `proma_cantidad_min_mayor` se conserva, pero no se consulta ni
+se edita. La clave primaria compuesta evita asociar dos veces la misma marca a
+un producto.
 
 ### `drr_tproducto_categoria` (antes `product_categories`)
 
@@ -167,10 +172,10 @@ nuevos pedidos; la tasa paralela se guarda para consulta administrativa.
 
 Parámetros administrables del sistema. El tipo de dato se restringe a
 `NUMBER`, `STRING`, `DATETIME` o `BOOLEAN`; el valor se almacena como texto y
-puede ser nulo. Para habilitar precios mayoristas, configura el registro de
-grupo `MINMONMAYR`, secuencia `1`, con un valor numérico que represente el
-monto mínimo en USD del total candidato calculado con precios mayoristas. Si el
-registro no existe, se mantienen los precios al detal.
+puede ser nulo. Para permitir la confirmación de pedidos, configura el registro
+de grupo `MINMONMAYR`, secuencia `1`, con un valor numérico que represente el
+monto mínimo en USD del total calculado con precios al mayor. Si el registro no
+existe, no se puede abrir checkout ni crear pedidos.
 
 | Columna | Tipo PostgreSQL | Nulo | Claves / restricciones | Descripción |
 |---|---|---:|---|---|

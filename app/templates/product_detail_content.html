@@ -10,33 +10,36 @@
     <div class="product-categories">
       {% for category in product.categories %}<span>{{ category.categoria_categoria }}</span>{% endfor %}
     </div>
-    <p class="eyebrow">DISPONIBLE PARA PEDIDO</p>
+    <p class="eyebrow">VENTA EXCLUSIVA AL MAYOR</p>
     <h1 id="product-detail-title">{{ product.producto_producto }}</h1>
     {% set main_variant = brand_options[0] if brand_options else none %}
     {% if main_variant %}
+      {% set comparison = customer_price_comparison(main_variant) %}
       <label for="brand-id">Marca</label>
       <select id="brand-id" name="brand_id" form="add-to-cart-form" required>
         {% for option in brand_options %}
+          {% set option_comparison = customer_price_comparison(option) %}
           <option value="{{ option.marca_id }}"
                   data-retail="{{ money(option.proma_precio_unitario) }}"
                   data-retail-ves="{{ bolivars(option.proma_precio_unitario, ves_rate) }}"
-                  data-wholesale="{{ money(option.proma_precio_mayor) if option.proma_precio_mayor is not none else '' }}"
-                  data-wholesale-ves="{{ bolivars(option.proma_precio_mayor, ves_rate) if option.proma_precio_mayor is not none else '' }}"
-                  data-minimum-cart="{{ money(wholesale_minimum_amount) if wholesale_minimum_amount is not none else '' }}"
-                  data-minimum-cart-ves="{{ bolivars(wholesale_minimum_amount, ves_rate) if wholesale_minimum_amount is not none else '' }}"
+                  data-wholesale="{{ money(option.proma_precio_mayor) }}"
+                  data-wholesale-ves="{{ bolivars(option.proma_precio_mayor, ves_rate) }}"
+                  data-difference="{{ money(option_comparison.difference_usd) }}"
+                  data-gain-percent="{{ money(option_comparison.gain_percent) if option_comparison.gain_percent is not none else '' }}"
                   data-stock="{{ option.proma_existencia }}"
                   data-brand="{{ option.brand.marca_marca }}"
                   {% if option == main_variant %}selected{% endif %}>
-            {{ option.brand.marca_marca }} · ${{ money(option.proma_precio_unitario) }} / Bs. {{ bolivars(option.proma_precio_unitario, ves_rate) }}
+            {{ option.brand.marca_marca }} · Mayor ${{ money(option.proma_precio_mayor) }} / Bs. {{ bolivars(option.proma_precio_mayor, ves_rate) }}
           </option>
         {% endfor %}
       </select>
-      <p class="detail-price" id="detail-retail-price"><span id="detail-retail-usd">${{ money(main_variant.proma_precio_unitario) }}</span> <small id="detail-retail-ves">Bs. {{ bolivars(main_variant.proma_precio_unitario, ves_rate) }} al detal</small></p>
-      <div class="wholesale-panel" id="wholesale-panel" {% if main_variant.proma_precio_mayor is none or wholesale_minimum_amount is none %}hidden{% endif %}>
-        <span class="wholesale-label">PRECIO AL MAYOR</span>
-        <strong><span id="detail-wholesale-price">{% if main_variant.proma_precio_mayor is not none %}${{ money(main_variant.proma_precio_mayor) }}{% endif %}</span> / <span id="detail-wholesale-ves">{% if main_variant.proma_precio_mayor is not none %}Bs. {{ bolivars(main_variant.proma_precio_mayor, ves_rate) }}{% endif %}</span></strong>
-        <span id="detail-wholesale-minimum">{% if wholesale_minimum_amount is not none %}Se aplica si el total del carrito con precios al mayor alcanza ${{ money(wholesale_minimum_amount) }} (Bs. {{ bolivars(wholesale_minimum_amount, ves_rate) }}).{% endif %}</span>
-      </div>
+      <p class="detail-price"><span id="detail-wholesale-usd">${{ money(main_variant.proma_precio_mayor) }}</span> <small id="detail-wholesale-ves">Bs. {{ bolivars(main_variant.proma_precio_mayor, ves_rate) }} · Precio al mayor</small></p>
+      <p class="retail-comparison" id="detail-retail-comparison">Al detal: ${{ money(main_variant.proma_precio_unitario) }} / Bs. {{ bolivars(main_variant.proma_precio_unitario, ves_rate) }} · Diferencia detal−mayor: {% if comparison.difference_usd >= 0 %}+{% endif %}${{ money(comparison.difference_usd) }} USD · Ganancia potencial: {% if comparison.gain_percent is not none %}{{ money(comparison.gain_percent) }}%{% else %}No calculable{% endif %}</p>
+      {% if wholesale_minimum_amount is not none %}
+        <p class="wholesale-hint">Compra mínima: ${{ money(wholesale_minimum_amount) }} USD (Bs. {{ bolivars(wholesale_minimum_amount, ves_rate) }}), calculada con precios al mayor.</p>
+      {% else %}
+        <p class="form-error">Las ventas están temporalmente no disponibles porque no hay un mínimo mayorista configurado.</p>
+      {% endif %}
     {% endif %}
     {% if product.producto_descripcion %}<p class="detail-description">{{ product.producto_descripcion }}</p>{% endif %}
     <p class="stock-note" id="detail-stock-note">{% if main_variant and main_variant.proma_existencia > 0 %}{{ main_variant.proma_existencia }} unidades disponibles de {{ main_variant.brand.marca_marca }}{% else %}Agotado por ahora{% endif %}</p>
@@ -52,7 +55,7 @@
         <button class="catalog-add-button" id="add-to-cart-button" type="submit" {% if main_variant.proma_existencia < 1 %}disabled{% endif %}><span class="catalog-add-icon" aria-hidden="true">+</span><span data-add-label>Añadir al carrito</span></button>
       </form>
     {% else %}
-      <p class="form-error">Este producto no tiene marcas configuradas para la venta.</p>
+      <p class="form-error">Este producto no tiene marcas con precio mayorista configurado; no está disponible para compra.</p>
     {% endif %}
   </div>
 </section>

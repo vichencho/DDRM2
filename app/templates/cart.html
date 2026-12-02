@@ -4,7 +4,7 @@
   <section class="page-heading">
     <p class="eyebrow">TU SELECCIÓN</p>
     <h1>Carrito</h1>
-    <p>Los precios se validan de nuevo al confirmar el pedido.</p>
+    <p>Todos los pedidos se venden al mayor. El servidor valida precios, inventario y monto mínimo antes de confirmar.</p>
   </section>
   {% if lines %}
     <div class="cart-layout">
@@ -16,8 +16,8 @@
               <div>
                 <h2><a href="/products/{{ line.product.producto_slug }}">{{ line.product.producto_producto }}</a></h2>
                 <p>Marca: {{ line.brand.marca_marca }}</p>
-                <p data-cart-unit-price>${{ money(line.unit_price) }} / Bs. {{ bolivars(line.unit_price, ves_rate) }} por unidad</p>
-                <span class="wholesale-note" data-wholesale-note {% if not line.wholesale_applied %}hidden{% endif %}>Precio al mayor aplicado por alcanzar el monto mínimo del carrito</span>
+                <p data-cart-unit-price>Mayor: ${{ money(line.unit_price) }} / Bs. {{ bolivars(line.unit_price, ves_rate) }} por unidad</p>
+                <p class="retail-comparison">Al detal: ${{ money(line.retail_price) }} · Diferencia detal−mayor: {% if line.price_comparison.difference_usd >= 0 %}+{% endif %}${{ money(line.price_comparison.difference_usd) }} USD · Ganancia potencial: {% if line.price_comparison.gain_percent is not none %}{{ money(line.price_comparison.gain_percent) }}%{% else %}No calculable{% endif %}</p>
               </div>
             </div>
             <form class="cart-quantity" data-cart-quantity-form action="/cart/items/{{ line.product.producto_slug }}/update" method="post">
@@ -44,11 +44,14 @@
         <p class="eyebrow">RESUMEN</p>
         <div class="summary-total"><span>Total estimado</span><strong><span data-cart-total-usd>${{ money(total) }}</span> / <span data-cart-total-ves>Bs. {{ bolivars(total, ves_rate) }}</span></strong></div>
         {% if wholesale_minimum_amount is not none %}
-          <p>El precio al mayor se activa si el total con precios mayoristas disponibles (y al detal en las demás líneas) alcanza ${{ money(wholesale_minimum_amount) }} (Bs. {{ bolivars(wholesale_minimum_amount, ves_rate) }}). Total evaluado: $<span data-wholesale-candidate-usd>{{ money(candidate_wholesale_total) }}</span> / Bs. <span data-wholesale-candidate-ves>{{ bolivars(candidate_wholesale_total, ves_rate) }}</span>.</p>
+          <p>El pedido mínimo al mayor es ${{ money(wholesale_minimum_amount) }} USD (Bs. {{ bolivars(wholesale_minimum_amount, ves_rate) }}). Total mayorista: $<span data-wholesale-candidate-usd>{{ money(candidate_wholesale_total) }}</span> / Bs. <span data-wholesale-candidate-ves>{{ bolivars(candidate_wholesale_total, ves_rate) }}</span>.</p>
+          <p class="wholesale-hint" data-wholesale-status role="status">{% if can_checkout %}El monto mínimo está alcanzado; puedes continuar.{% else %}Faltan ${{ money(wholesale_minimum_amount - candidate_wholesale_total) }} USD (Bs. {{ bolivars(wholesale_minimum_amount - candidate_wholesale_total, ves_rate) }}) para alcanzar el mínimo.{% endif %}</p>
+        {% else %}
+          <p class="form-error" data-wholesale-status role="alert">No se puede confirmar el pedido: falta configurar el monto mínimo mayorista.</p>
         {% endif %}
         <p>Tasa vigente: {{ rate_format(ves_rate) }} Bs/USD. El pedido conservará la tasa aplicada al confirmarlo.</p>
         <p>El envío y cualquier ajuste se confirman antes de procesar el pedido.</p>
-        <a class="button button-primary button-wide" href="/checkout">Continuar</a>
+        <button class="button button-primary button-wide" type="button" data-checkout-button {% if not can_checkout %}disabled{% endif %}>Continuar</button>
         <div class="cart-summary-actions">
           <a class="text-link" href="/">Seguir comprando</a>
           <form action="/cart/clear" method="post">
@@ -66,5 +69,5 @@
       <a class="button button-primary" href="/">Ir al catálogo</a>
     </div>
   {% endif %}
-  {% if lines %}<script src="/static/cart.js?v=20261201-wholesale-candidate-total" defer></script>{% endif %}
+  {% if lines %}<script src="/static/cart.js?v=20261202-wholesale-only" defer></script>{% endif %}
 {% endblock %}

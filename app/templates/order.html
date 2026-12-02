@@ -12,7 +12,7 @@
     <h2>Detalle</h2>
     {% for item in order.items %}
       <div class="summary-item">
-        <span>{{ item.quantity }} × {{ item.product_name }}<small>Marca: {{ item.brand_name or "—" }}</small></span>
+        <span>{{ item.quantity }} × {{ item.product_name }}<small>Marca: {{ item.brand_name or "—" }} · Precio unitario al mayor: ${{ money(item.unit_price) }}</small></span>
         <strong>${{ money(item.unit_price * item.quantity) }} / Bs. {{ bolivars(item.unit_price * item.quantity, order.orden_exchange_rate) }}</strong>
       </div>
     {% endfor %}

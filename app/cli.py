@@ -162,9 +162,9 @@ def seed_demo() -> None:
         },
         {
             "name": "Juego de herramientas compacto",
-            "description": "Accesorio de muestra con precio único al detal.",
+            "description": "Accesorio de muestra para venta al mayor.",
             "retail_price": "18.00",
-            "wholesale_price": None,
+            "wholesale_price": "18.00",
             "stock": 15,
             "category": "Accesorios",
         },

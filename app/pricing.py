@@ -1,59 +1,56 @@
 from collections.abc import Iterable
 from decimal import Decimal, ROUND_HALF_UP
+from typing import NamedTuple
 
 from app.models import ProductBrand
 
 CENT = Decimal("0.01")
 
 
-def wholesale_cart_total(lines: Iterable[tuple[ProductBrand, int]]) -> Decimal:
-    return sum(
-        (
-            Decimal(
-                option.proma_precio_mayor
-                if option.proma_precio_mayor is not None
-                else option.proma_precio_unitario
-            )
-            * quantity
-            for option, quantity in lines
-        ),
-        Decimal("0.00"),
-    )
+class CustomerPriceComparison(NamedTuple):
+    difference_usd: Decimal
+    gain_percent: Decimal | None
 
 
-def unit_price(
+def customer_price_comparison(
     brand_option: ProductBrand,
-    quantity: int,
-    *,
-    wholesale_eligible: bool = False,
-) -> Decimal:
-    if quantity < 1:
-        raise ValueError("quantity must be positive")
-    if (
-        wholesale_eligible
-        and brand_option.proma_precio_mayor is not None
-    ):
-        return Decimal(brand_option.proma_precio_mayor).quantize(
+) -> CustomerPriceComparison:
+    if brand_option.proma_precio_mayor is None:
+        raise ValueError("wholesale price is not configured")
+    difference = (
+        Decimal(brand_option.proma_precio_unitario)
+        - Decimal(brand_option.proma_precio_mayor)
+    ).quantize(CENT, rounding=ROUND_HALF_UP)
+    gain_percent = (
+        (difference / Decimal(brand_option.proma_precio_mayor) * 100).quantize(
             CENT, rounding=ROUND_HALF_UP
         )
-    return Decimal(brand_option.proma_precio_unitario).quantize(
+        if brand_option.proma_precio_mayor > 0
+        else None
+    )
+    return CustomerPriceComparison(difference, gain_percent)
+
+
+def wholesale_cart_total(lines: Iterable[tuple[ProductBrand, int]]) -> Decimal:
+    total = Decimal("0.00")
+    for option, quantity in lines:
+        if option.proma_precio_mayor is None:
+            raise ValueError("wholesale price is not configured")
+        total += Decimal(option.proma_precio_mayor) * quantity
+    return total
+
+
+def unit_price(brand_option: ProductBrand, quantity: int) -> Decimal:
+    if quantity < 1:
+        raise ValueError("quantity must be positive")
+    if brand_option.proma_precio_mayor is None:
+        raise ValueError("wholesale price is not configured")
+    return Decimal(brand_option.proma_precio_mayor).quantize(
         CENT, rounding=ROUND_HALF_UP
     )
 
 
-def line_total(
-    brand_option: ProductBrand,
-    quantity: int,
-    *,
-    wholesale_eligible: bool = False,
-) -> Decimal:
-    return (
-        unit_price(
-            brand_option,
-            quantity,
-            wholesale_eligible=wholesale_eligible,
-        )
-        * quantity
-    ).quantize(
+def line_total(brand_option: ProductBrand, quantity: int) -> Decimal:
+    return (unit_price(brand_option, quantity) * quantity).quantize(
         CENT, rounding=ROUND_HALF_UP
     )

@@ -1,6 +1,6 @@
 ## **Descripción General**
 
-**DDRM (Distribuidora DRM)** es una aplicación web completa para gestión de catálogo de productos y pedidos, diseñada tanto para ventas al detal como al mayor. Se trata de un sistema de comercio electrónico B2B que permite a los clientes navegar por un catálogo de productos, agregar artículos al carrito, y realizar pedidos que pueden ser gestionados por administradores.
+**DDRM (Distribuidora DRM)** es una aplicación web para gestión de catálogo de productos y pedidos de venta exclusivamente al mayor. Es un sistema de comercio electrónico B2B que permite a los clientes consultar precios e inventario, agregar artículos al carrito y realizar pedidos sujetos a un monto mínimo, que luego son gestionados por administradores.
 
 ## **Arquitectura Tecnológica**
 
@@ -32,13 +32,15 @@
 
 1. **Gestión de productos con múltiples marcas**
    - Cada producto puede tener múltiples opciones de marca
-   - Cada marca tiene su propio precio al detal, precio mayorista, inventario
-   - Precio mayorista aplicado si el total final calculado con precios mayoristas alcanza el mínimo definido por `MINMONMAYR` / secuencia `1`
+   - Cada marca tiene su propio precio de costo, precio al detal de referencia, precio mayorista e inventario
+   - El precio al mayor es siempre el precio de venta; las marcas sin ese precio configurado no se pueden comprar
+   - Para confirmar un pedido, el total calculado solo con precios mayoristas debe alcanzar el mínimo `MINMONMAYR` / secuencia `1`
+   - Se muestra la diferencia entre el precio al detal y el mayor, junto con la ganancia porcentual potencial `(detal - mayor) / mayor × 100`
 
 2. **Sistema de carrito y checkout**
    - Carrito mantenido en sesión
-   - Validación de inventario en tiempo real
-   - Sistema de pedidos con seguimiento único
+   - Validación de inventario en tiempo real y bloqueo del checkout hasta alcanzar la compra mínima mayorista
+   - Sistema de pedidos con seguimiento único; el precio y el inventario se vuelven a validar en el servidor
 
 3. **Panel de administración completo**
    - CRUD de productos, categorías, marcas y parámetros del sistema

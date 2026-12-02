@@ -14,7 +14,7 @@
       {% if order.orden_customer_notes %}<p>Nota: {{ order.orden_customer_notes }}</p>{% endif %}
       <h2>Productos</h2>
       {% for item in order.items %}
-        <div class="summary-item"><span>{{ item.quantity }} × {{ item.product_name }}<small>{{ item.brand_name or "—" }} · ${{ money(item.unit_price) }} por unidad</small></span><strong>${{ money(item.unit_price * item.quantity) }} / Bs. {{ bolivars(item.unit_price * item.quantity, order.orden_exchange_rate) }}</strong></div>
+        <div class="summary-item"><span>{{ item.quantity }} × {{ item.product_name }}<small>{{ item.brand_name or "—" }} · ${{ money(item.unit_price) }} por unidad al mayor</small></span><strong>${{ money(item.unit_price * item.quantity) }} / Bs. {{ bolivars(item.unit_price * item.quantity, order.orden_exchange_rate) }}</strong></div>
       {% endfor %}
       <div class="summary-total"><span>Total</span><strong>${{ money(order.orden_total) }} / Bs. {{ bolivars(order.orden_total, order.orden_exchange_rate) }}</strong></div>
       <p>Tasa aplicada: {{ rate_format(order.orden_exchange_rate) }} Bs/USD</p>

@@ -75,6 +75,7 @@ textarea { resize: vertical; }
 .search-form input { width: min(300px, 48vw); }
 .button { min-height: 44px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 800; transition: transform .15s, background .15s; }
 .button:hover { transform: translateY(-1px); }
+.button:disabled { cursor: not-allowed; opacity: .55; transform: none; }
 .button-primary { background: var(--green); color: var(--ink); }
 .button-primary:hover { background: #d4f183; }
 .button-dark { background: var(--ink); color: white; }
@@ -99,6 +100,7 @@ textarea { resize: vertical; }
 .product-card h3 { min-height: 42px; margin: 8px 0; font-size: 15px; line-height: 1.35; }
 .product-price, .detail-price { margin-bottom: 7px; font-size: 20px; font-weight: 850; }
 .product-price small, .detail-price small { color: var(--ink-soft); font-size: 11px; font-weight: 650; }
+.retail-comparison { margin: 0 0 8px; color: var(--ink-soft); font-size: 11px; line-height: 1.5; }
 .wholesale-hint, .stock-note { margin: 0 0 8px; color: var(--ink-soft); font-size: 11px; line-height: 1.5; }
 .wholesale-hint { color: #43644d; }
 .text-link { display: inline-flex; gap: 7px; margin-top: 7px; color: var(--ink); font-size: 12px; font-weight: 800; }
@@ -117,7 +119,7 @@ textarea { resize: vertical; }
 .product-modal-close { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; font-size: 24px; line-height: 1; }
 .product-modal-content { padding: clamp(18px, 4vw, 34px); }
 .product-modal-content .detail-visual { max-height: 58vh; }
-.detail-price { margin: 20px 0; font-size: 27px; }
+.detail-price { margin: 20px 0 7px; font-size: 27px; }
 .wholesale-panel { display: flex; flex-direction: column; align-items: start; gap: 5px; margin: 18px 0; padding: 17px; border-left: 3px solid var(--green-dark); background: #edf3fc; }
 .wholesale-panel[hidden] { display: none; }
 .wholesale-label { font-size: 10px; font-weight: 850; letter-spacing: .1em; }
