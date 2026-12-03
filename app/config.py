@@ -30,15 +30,15 @@ class Settings:
         )
 
         if not database_url:
-            raise ValueError("DATABASE_URL must be configured")
+            raise ValueError("Debes configurar la variable DATABASE_URL.")
         if len(session_secret.encode("utf-8")) < 32:
-            raise ValueError("SESSION_SECRET must contain at least 32 bytes")
+            raise ValueError("SESSION_SECRET debe tener al menos 32 bytes.")
         if app_env not in {"development", "production", "test"}:
-            raise ValueError("APP_ENV must be development, production, or test")
+            raise ValueError("APP_ENV debe ser development, production o test.")
         if not re.fullmatch(r"[A-Z]{3}", currency):
-            raise ValueError("STORE_CURRENCY must be a three-letter ISO code")
+            raise ValueError("STORE_CURRENCY debe ser un código ISO de tres letras.")
         if whatsapp_phone and not re.fullmatch(r"[0-9]{7,15}", whatsapp_phone):
-            raise ValueError("WHATSAPP_PHONE must contain 7 to 15 digits")
+            raise ValueError("WHATSAPP_PHONE debe contener entre 7 y 15 dígitos.")
 
         return cls(
             database_url=database_url,

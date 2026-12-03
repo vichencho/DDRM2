@@ -149,7 +149,7 @@ Pedidos y datos de contacto y entrega asociados.
 | `orden_id` | `INTEGER` | No | PK | Identificador autogenerado. |
 | `orden_reference` | `VARCHAR(32)` | No | UNIQUE; índice único `ix_drr_torden_orden_reference` | Referencia pública del pedido. |
 | `orden_tracking_token_hash` | `VARCHAR(64)` | No | UNIQUE | Hash del token usado para consultar el pedido. |
-| `orden_status` | `VARCHAR(16)` | No | `ck_orders_status` | Estado: `pending`, `confirmed`, `fulfilled` o `cancelled`. |
+| `orden_status` | `VARCHAR(16)` | No | `ck_orders_status` | Estado interno: `pending`, `confirmed`, `fulfilled` o `cancelled`; la interfaz los presenta como Pendiente, Confirmado, Entregado y Cancelado. |
 | `orden_customer_name` | `VARCHAR(120)` | No | — | Nombre del cliente. |
 | `orden_customer_phone` | `VARCHAR(32)` | No | — | Teléfono del cliente. |
 | `orden_delivery_method` | `VARCHAR(16)` | No | — | Método de entrega. |

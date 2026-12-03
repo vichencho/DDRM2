@@ -14,7 +14,7 @@ class CustomerPriceComparison(NamedTuple):
 
 def adjusted_price(price: Decimal, price_factor: Decimal) -> Decimal:
     if not price_factor.is_finite() or price_factor <= 0:
-        raise ValueError("price factor must be positive")
+        raise ValueError("El factor de precio debe ser mayor que cero.")
     return (Decimal(price) * price_factor).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
@@ -23,7 +23,7 @@ def customer_price_comparison(
     price_factor: Decimal,
 ) -> CustomerPriceComparison:
     if brand_option.proma_precio_mayor is None:
-        raise ValueError("wholesale price is not configured")
+        raise ValueError("No hay un precio mayorista configurado.")
     difference = (
         adjusted_price(brand_option.proma_precio_unitario, price_factor)
         - adjusted_price(brand_option.proma_precio_mayor, price_factor)
@@ -57,9 +57,9 @@ def unit_price(
     price_factor: Decimal,
 ) -> Decimal:
     if quantity < 1:
-        raise ValueError("quantity must be positive")
+        raise ValueError("La cantidad debe ser mayor que cero.")
     if brand_option.proma_precio_mayor is None:
-        raise ValueError("wholesale price is not configured")
+        raise ValueError("No hay un precio mayorista configurado.")
     return adjusted_price(brand_option.proma_precio_mayor, price_factor)
 
 

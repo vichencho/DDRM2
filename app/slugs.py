@@ -7,5 +7,5 @@ def slugify(value: str) -> str:
     ascii_value = normalized.encode("ascii", "ignore").decode("ascii").lower()
     slug = re.sub(r"[^a-z0-9]+", "-", ascii_value).strip("-")
     if not slug:
-        raise ValueError("A name must contain letters or numbers")
+        raise ValueError("El nombre debe contener letras o números.")
     return slug[:180]

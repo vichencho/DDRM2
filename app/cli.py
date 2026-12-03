@@ -15,7 +15,7 @@ from app.slugs import slugify
 def seed_test_products() -> None:
     settings = get_settings()
     if settings.app_env == "production":
-        raise SystemExit("Test products cannot be added in production")
+        raise SystemExit("No se pueden agregar productos de prueba en producción.")
     engine = make_engine(settings.database_url)
     sessions = make_session_factory(engine)
     part_families = (
@@ -118,37 +118,39 @@ def seed_test_products() -> None:
                 inserted += 1
         db.commit()
     engine.dispose()
-    print(f"Test catalog ready: {inserted} products added.")
+    print(f"Catálogo de prueba listo: se agregaron {inserted} productos.")
 
 
 def create_admin() -> None:
     settings = get_settings()
     engine = make_engine(settings.database_url)
     sessions = make_session_factory(engine)
-    username = input("Admin username: ").strip()
+    username = input("Nombre de usuario administrador: ").strip()
     if not re.fullmatch(r"[A-Za-z0-9_.-]{3,80}", username):
-        raise SystemExit("Username must be 3-80 letters, digits, dots, underscores, or hyphens")
-    password = getpass.getpass("New admin password (14+ characters): ")
-    confirmation = getpass.getpass("Confirm password: ")
+        raise SystemExit(
+            "El usuario debe tener entre 3 y 80 caracteres: letras, números, puntos, guiones o guiones bajos."
+        )
+    password = getpass.getpass("Nueva contraseña (14 caracteres como mínimo): ")
+    confirmation = getpass.getpass("Confirma la contraseña: ")
     if password != confirmation:
-        raise SystemExit("Passwords do not match")
+        raise SystemExit("Las contraseñas no coinciden.")
     try:
         password_hash = hash_password(password)
     except ValueError as error:
         raise SystemExit(str(error)) from None
     with sessions() as db:
         if db.scalar(select(AdminUser.id).where(AdminUser.username == username)):
-            raise SystemExit("That admin username already exists")
+            raise SystemExit("Ese nombre de usuario administrador ya existe.")
         db.add(AdminUser(username=username, password_hash=password_hash))
         db.commit()
     engine.dispose()
-    print(f"Admin account {username!r} created.")
+    print(f"Se creó la cuenta administradora {username!r}.")
 
 
 def seed_demo() -> None:
     settings = get_settings()
     if settings.app_env == "production":
-        raise SystemExit("Demo data cannot be added in production")
+        raise SystemExit("No se pueden agregar datos de demostración en producción.")
     engine = make_engine(settings.database_url)
     sessions = make_session_factory(engine)
     examples = [
@@ -228,13 +230,13 @@ def seed_demo() -> None:
                 db.add(product)
         db.commit()
     engine.dispose()
-    print(f"Demo catalog ready in {settings.store_currency}.")
+    print(f"Catálogo de demostración listo en {settings.store_currency}.")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit(
-            "Usage: python -m app.cli {create-admin|seed-demo|seed-test-products}"
+            "Uso: python -m app.cli {create-admin|seed-demo|seed-test-products}"
         )
     command = sys.argv[1]
     if command == "create-admin":
@@ -245,5 +247,5 @@ if __name__ == "__main__":
         seed_test_products()
     else:
         raise SystemExit(
-            "Usage: python -m app.cli {create-admin|seed-demo|seed-test-products}"
+            "Uso: python -m app.cli {create-admin|seed-demo|seed-test-products}"
         )

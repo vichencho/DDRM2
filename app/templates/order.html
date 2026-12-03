@@ -6,7 +6,7 @@
     <p class="eyebrow">PEDIDO REGISTRADO</p>
     <h1>Gracias, {{ order.orden_customer_name }}.</h1>
     <p>Tu referencia es <strong>{{ order.orden_reference }}</strong>. Guarda esta página para consultar el estado.</p>
-    <span class="status-pill status-{{ order.orden_status }}">{{ order.orden_status|replace("_", " ")|capitalize }}</span>
+    <span class="status-pill status-{{ order.orden_status }}">{{ order_status_label(order.orden_status) }}</span>
   </section>
   <section class="order-summary order-summary-wide">
     <h2>Detalle</h2>

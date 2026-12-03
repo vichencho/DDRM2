@@ -15,7 +15,7 @@
             <td>{{ order.orden_customer_name }}<small>{{ order.orden_customer_phone }}</small></td>
             <td>{{ order.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</td>
             <td>${{ money(order.orden_total) }}<small>Bs. {{ bolivars(order.orden_total, order.orden_exchange_rate) }} · tasa {{ rate_format(order.orden_exchange_rate) }} Bs/USD</small></td>
-            <td><span class="status-pill status-{{ order.orden_status }}">{{ order.orden_status|capitalize }}</span></td>
+            <td><span class="status-pill status-{{ order.orden_status }}">{{ order_status_label(order.orden_status) }}</span></td>
             <td><a class="text-link" href="/admin/orders/{{ order.orden_id }}">Ver</a></td>
           </tr>
         {% else %}

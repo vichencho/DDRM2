@@ -6,6 +6,7 @@ import secrets
 import unicodedata
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -52,7 +53,13 @@ from app.slugs import slugify
 
 templates = Jinja2Templates(directory="app/templates")
 logger = logging.getLogger(__name__)
-STATUSES = {"pending", "confirmed", "fulfilled", "cancelled"}
+ORDER_STATUS_LABELS = {
+    "pending": "Pendiente",
+    "confirmed": "Confirmado",
+    "fulfilled": "Entregado",
+    "cancelled": "Cancelado",
+}
+STATUSES = set(ORDER_STATUS_LABELS)
 SYSTEM_PARAMETER_TYPES = {"NUMBER", "STRING", "DATETIME", "BOOLEAN"}
 DELIVERY_METHODS = {"pickup", "shipping"}
 MAX_CART_LINES = 12
@@ -88,6 +95,10 @@ templates.env.globals["product_image_url"] = product_image_url
 templates.env.globals["product_brand_image_url"] = product_brand_image_url
 templates.env.globals["customer_price_comparison"] = customer_price_comparison
 templates.env.globals["adjusted_price"] = adjusted_price
+
+
+def order_status_label(value: str) -> str:
+    return ORDER_STATUS_LABELS[value]
 
 
 def purchasable_brand_options(product: Product) -> list[ProductBrand]:
@@ -234,7 +245,8 @@ def current_exchange_rate(db: Session) -> Decimal:
     rate = db.get(ExchangeRate, 1)
     if rate is None:
         raise HTTPException(
-            status_code=503, detail="The USD/VES exchange rate is not configured"
+            status_code=503,
+            detail="La tasa de cambio USD/VES no está configurada.",
         )
     return rate.tasa_usd_ves
 
@@ -243,7 +255,8 @@ def current_price_factor(db: Session) -> Decimal:
     rate = db.get(ExchangeRate, 1)
     if rate is None:
         raise HTTPException(
-            status_code=503, detail="The USD/VES exchange rate is not configured"
+            status_code=503,
+            detail="Las tasas de cambio USD/VES no están configuradas.",
         )
     return rate.tasa_usd_ves_paralela / rate.tasa_usd_ves
 
@@ -292,6 +305,7 @@ def base_context(request: Request, settings: Settings, **values: object) -> dict
         "bolivars": bolivars,
         "rate_format": rate_format,
         "customer_rate_format": customer_rate_format,
+        "order_status_label": order_status_label,
         **values,
     }
 
@@ -565,7 +579,7 @@ def create_app(
             )
         )
         if product is None:
-            raise HTTPException(status_code=404, detail="Product not found")
+            raise HTTPException(status_code=404, detail="No se encontró el producto solicitado.")
         return templates.TemplateResponse(
             request=request,
             name="product.html",
@@ -596,7 +610,7 @@ def create_app(
             )
         )
         if product is None:
-            raise HTTPException(status_code=404, detail="Product not found")
+            raise HTTPException(status_code=404, detail="No se encontró el producto solicitado.")
         return templates.TemplateResponse(
             request=request,
             name="product_modal.html",
@@ -656,10 +670,13 @@ def create_app(
             )
         )
         if product is None:
-            raise HTTPException(status_code=404, detail="Product not found")
+            raise HTTPException(status_code=404, detail="No se encontró el producto solicitado.")
         brand_option = db.get(ProductBrand, (product.producto_id, brand_id))
         if brand_option is None:
-            raise HTTPException(status_code=404, detail="Product brand not found")
+            raise HTTPException(
+                status_code=404,
+                detail="No se encontró la marca asociada al producto.",
+            )
         if brand_option.proma_precio_mayor is None:
             raise HTTPException(
                 status_code=409,
@@ -669,11 +686,17 @@ def create_app(
         key = cart_key(slug, brand_id)
         next_quantity = cart.get(key, 0) + quantity
         if quantity < 1 or next_quantity > MAX_LINE_QUANTITY:
-            raise HTTPException(status_code=400, detail="Invalid product quantity")
+            raise HTTPException(status_code=400, detail="La cantidad del producto no es válida.")
         if next_quantity > brand_option.proma_existencia:
-            raise HTTPException(status_code=409, detail="Not enough stock")
+            raise HTTPException(
+                status_code=409,
+                detail="No hay suficiente existencia para la cantidad solicitada.",
+            )
         if key not in cart and len(cart) >= MAX_CART_LINES:
-            raise HTTPException(status_code=400, detail="Cart line limit reached")
+            raise HTTPException(
+                status_code=400,
+                detail=f"El carrito no puede contener más de {MAX_CART_LINES} productos distintos.",
+            )
         cart[key] = next_quantity
         request.session["cart"] = cart
         if "application/json" in request.headers.get("accept", ""):
@@ -714,13 +737,16 @@ def create_app(
                 detail="Esta marca no tiene un precio mayorista configurado.",
             )
         if product is None or brand_option is None or key not in cart:
-            raise HTTPException(status_code=404, detail="Cart item not found")
+            raise HTTPException(
+                status_code=404,
+                detail="No se encontró el producto en el carrito.",
+            )
         if (
             quantity < 1
             or quantity > MAX_LINE_QUANTITY
             or quantity > brand_option.proma_existencia
         ):
-            raise HTTPException(status_code=400, detail="Invalid product quantity")
+            raise HTTPException(status_code=400, detail="La cantidad del producto no es válida.")
         cart[key] = quantity
         request.session["cart"] = cart
         if "application/json" in request.headers.get("accept", ""):
@@ -870,15 +896,30 @@ def create_app(
         cart = normalize_cart(db, request.session.get("cart", {}))
         request.session["cart"] = cart
         if not name or len(name) > 120 or not re.fullmatch(r"[+0-9(). -]{7,32}", phone):
-            raise HTTPException(status_code=422, detail="Check the customer details")
+            raise HTTPException(
+                status_code=422,
+                detail="Revisa el nombre y el teléfono del cliente.",
+            )
         if delivery_method not in DELIVERY_METHODS:
-            raise HTTPException(status_code=422, detail="Invalid delivery method")
+            raise HTTPException(
+                status_code=422,
+                detail="El método de entrega seleccionado no es válido.",
+            )
         if delivery_method == "shipping" and not address:
-            raise HTTPException(status_code=422, detail="A delivery address is required")
+            raise HTTPException(
+                status_code=422,
+                detail="Indica la dirección de entrega.",
+            )
         if len(address) > 500 or len(notes) > 1000:
-            raise HTTPException(status_code=422, detail="Order details are too long")
+            raise HTTPException(
+                status_code=422,
+                detail="La dirección o las notas superan la longitud máxima permitida.",
+            )
         if not cart or len(cart) > MAX_CART_LINES:
-            raise HTTPException(status_code=400, detail="Cart is empty or invalid")
+            raise HTTPException(
+                status_code=400,
+                detail="El carrito está vacío o sus datos no son válidos.",
+            )
 
         tracking_token, token_hash = issue_tracking_token()
         reference = f"DRM-{secrets.token_hex(4).upper()}"
@@ -899,27 +940,37 @@ def create_app(
             for option in product.brand_options
         }
         if len(products_by_slug) != len(slugs):
-            raise HTTPException(status_code=409, detail="A product is no longer available")
+            raise HTTPException(
+                status_code=409,
+                detail="Uno de los productos del carrito ya no está disponible.",
+            )
 
         valid_entries: list[tuple[Product, ProductBrand, int]] = []
         for (slug, brand_id), quantity in cart_entries:
             if not isinstance(quantity, int) or quantity < 1 or quantity > MAX_LINE_QUANTITY:
-                raise HTTPException(status_code=400, detail="Invalid cart quantity")
+                raise HTTPException(
+                    status_code=400,
+                    detail="La cantidad de un producto del carrito no es válida.",
+                )
             product = products_by_slug[slug]
             option = options.get((slug, brand_id))
             if option is None:
                 raise HTTPException(
-                    status_code=409, detail="A product brand is no longer available"
+                    status_code=409,
+                    detail="Una de las marcas seleccionadas ya no está disponible.",
                 )
             if option.proma_precio_mayor is None:
                 raise HTTPException(
                     status_code=409,
-                    detail="A product brand no longer has a wholesale price configured",
+                    detail="Una de las marcas ya no tiene un precio mayorista configurado.",
                 )
             if option.proma_existencia < quantity:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"Not enough stock for {product.producto_producto} ({option.brand.marca_marca})",
+                    detail=(
+                        f"No hay suficiente existencia de {product.producto_producto} "
+                        f"({option.brand.marca_marca}) para completar el pedido."
+                    ),
                 )
             valid_entries.append((product, option, quantity))
 
@@ -980,7 +1031,7 @@ def create_app(
             db.rollback()
             raise HTTPException(
                 status_code=409,
-                detail="Could not reserve the order; please review the cart and retry",
+                detail="No se pudo reservar el pedido. Revisa el carrito e inténtalo de nuevo.",
             ) from None
         request.session["cart"] = {}
         return RedirectResponse(
@@ -998,7 +1049,7 @@ def create_app(
             .options(selectinload(Order.items))
         )
         if order is None:
-            raise HTTPException(status_code=404, detail="Order not found")
+            raise HTTPException(status_code=404, detail="No se encontró el pedido solicitado.")
         message = (
             f"Hola, quiero consultar el pedido {order.orden_reference}. "
             f"Total: ${money(order.orden_total)} / "
@@ -1103,7 +1154,8 @@ def create_app(
         exchange_rate = db.get(ExchangeRate, 1)
         if exchange_rate is None:
             raise HTTPException(
-                status_code=503, detail="The USD/VES exchange rates are not configured"
+                status_code=503,
+                detail="Las tasas de cambio USD/VES no están configuradas.",
             )
         return templates.TemplateResponse(
             request=request,
@@ -1130,7 +1182,8 @@ def create_app(
         exchange_rate = db.get(ExchangeRate, 1, with_for_update=True)
         if exchange_rate is None:
             raise HTTPException(
-                status_code=503, detail="The USD/VES exchange rates are not configured"
+                status_code=503,
+                detail="Las tasas de cambio USD/VES no están configuradas.",
             )
         rate_value = str(form.get("rate", "")).strip()
         parallel_rate_value = str(
@@ -1164,7 +1217,7 @@ def create_app(
                     parallel_rate=exchange_rate.tasa_usd_ves_paralela,
                     rate_value=rate_value,
                     parallel_rate_value=parallel_rate_value,
-                    error="Indica ambas tasas mayores que cero con hasta 6 decimales.",
+                    error="Indica ambas tasas mayores que cero y con hasta 6 decimales.",
                     notice=None,
                 ),
                 status_code=422,
@@ -1431,7 +1484,10 @@ def create_app(
             db.rollback()
             for image_key in new_image_keys:
                 remove_product_image(configured.media_root, image_key)
-            raise HTTPException(status_code=409, detail="Product could not be saved") from None
+            raise HTTPException(
+                status_code=409,
+                detail="No se pudo guardar el producto.",
+            ) from None
         except SQLAlchemyError:
             db.rollback()
             for image_key in new_image_keys:
@@ -1458,7 +1514,7 @@ def create_app(
             )
         )
         if product is None:
-            raise HTTPException(status_code=404, detail="Product not found")
+            raise HTTPException(status_code=404, detail="No se encontró el producto solicitado.")
         categories = db.scalars(
             select(Category).order_by(Category.categoria_categoria)
         ).all()
@@ -1495,7 +1551,7 @@ def create_app(
             .with_for_update()
         )
         if product is None:
-            raise HTTPException(status_code=404, detail="Product not found")
+            raise HTTPException(status_code=404, detail="No se encontró el producto solicitado.")
         previous_image_key = product.producto_imagen_key
         previous_brand_image_keys = {
             option.proma_imagen_key
@@ -1643,7 +1699,7 @@ def create_app(
                 )
             )
             if product is None:
-                raise HTTPException(status_code=404, detail="Product not found")
+                raise HTTPException(status_code=404, detail="No se encontró el producto solicitado.")
             categories = db.scalars(
                 select(Category).order_by(Category.categoria_categoria)
             ).all()
@@ -1667,7 +1723,10 @@ def create_app(
             db.rollback()
             for image_key in new_image_keys:
                 remove_product_image(configured.media_root, image_key)
-            raise HTTPException(status_code=409, detail="Product could not be saved") from None
+            raise HTTPException(
+                status_code=409,
+                detail="No se pudo guardar el producto.",
+            ) from None
         except SQLAlchemyError:
             db.rollback()
             for image_key in new_image_keys:
@@ -1691,7 +1750,7 @@ def create_app(
         verify_csrf(request, csrf)
         product = db.get(Product, product_id)
         if product is None:
-            raise HTTPException(status_code=404, detail="Product not found")
+            raise HTTPException(status_code=404, detail="No se encontró el producto solicitado.")
         product.producto_activo = not product.producto_activo
         db.commit()
         return RedirectResponse("/admin/products", status_code=status.HTTP_303_SEE_OTHER)
@@ -1725,7 +1784,10 @@ def create_app(
         verify_csrf(request, csrf)
         category_name = name.strip()
         if not category_name or len(category_name) > 100:
-            raise HTTPException(status_code=422, detail="Category name is invalid")
+            raise HTTPException(
+                status_code=422,
+                detail="El nombre de la categoría no es válido.",
+            )
         try:
             slug = slugify(category_name)
         except ValueError as error:
@@ -1733,7 +1795,7 @@ def create_app(
         if db.scalar(
             select(Category.categoria_id).where(Category.categoria_slug == slug)
         ):
-            raise HTTPException(status_code=409, detail="Category already exists")
+            raise HTTPException(status_code=409, detail="Ya existe una categoría con ese nombre.")
         db.add(
             Category(categoria_categoria=category_name, categoria_slug=slug)
         )
@@ -1741,7 +1803,10 @@ def create_app(
             db.commit()
         except IntegrityError:
             db.rollback()
-            raise HTTPException(status_code=409, detail="Category already exists") from None
+            raise HTTPException(
+                status_code=409,
+                detail="Ya existe una categoría con ese nombre.",
+            ) from None
         return RedirectResponse("/admin/categories", status_code=status.HTTP_303_SEE_OTHER)
 
     @application.post("/admin/categories/{category_id}/edit")
@@ -1757,14 +1822,17 @@ def create_app(
         verify_csrf(request, csrf)
         category = db.get(Category, category_id)
         if category is None:
-            raise HTTPException(status_code=404, detail="Category not found")
+            raise HTTPException(status_code=404, detail="No se encontró la categoría solicitada.")
         category_name = name.strip()
         if (
             not category_name
             or len(category_name) > 100
             or not 0 <= order <= 2_147_483_647
         ):
-            raise HTTPException(status_code=422, detail="Category name or order is invalid")
+            raise HTTPException(
+                status_code=422,
+                detail="El nombre o el orden de la categoría no son válidos.",
+            )
         try:
             slug = slugify(category_name)[:120]
         except ValueError as error:
@@ -1779,7 +1847,7 @@ def create_app(
             )
         )
         if duplicate is not None:
-            raise HTTPException(status_code=409, detail="Category already exists")
+            raise HTTPException(status_code=409, detail="Ya existe una categoría con ese nombre.")
         category.categoria_categoria = category_name
         category.categoria_slug = slug
         category.categoria_orden = order
@@ -1787,7 +1855,10 @@ def create_app(
             db.commit()
         except IntegrityError:
             db.rollback()
-            raise HTTPException(status_code=409, detail="Category already exists") from None
+            raise HTTPException(
+                status_code=409,
+                detail="Ya existe una categoría con ese nombre.",
+            ) from None
         return RedirectResponse("/admin/categories", status_code=status.HTTP_303_SEE_OTHER)
 
     @application.post("/admin/categories/{category_id}/delete")
@@ -1801,7 +1872,7 @@ def create_app(
         verify_csrf(request, csrf)
         category = db.get(Category, category_id)
         if category is None:
-            raise HTTPException(status_code=404, detail="Category not found")
+            raise HTTPException(status_code=404, detail="No se encontró la categoría solicitada.")
         if category.products:
             raise HTTPException(
                 status_code=409,
@@ -1812,7 +1883,10 @@ def create_app(
             db.commit()
         except IntegrityError:
             db.rollback()
-            raise HTTPException(status_code=409, detail="Category is still in use") from None
+            raise HTTPException(
+                status_code=409,
+                detail="No se puede eliminar la categoría porque sigue en uso.",
+            ) from None
         return RedirectResponse("/admin/categories", status_code=status.HTTP_303_SEE_OTHER)
 
     @application.get("/admin/parameters", response_class=HTMLResponse)
@@ -1972,7 +2046,7 @@ def create_app(
         verify_csrf(request, csrf)
         parameter = db.get(SystemParameter, parameter_id)
         if parameter is None:
-            raise HTTPException(status_code=404, detail="Parameter not found")
+            raise HTTPException(status_code=404, detail="No se encontró el parámetro solicitado.")
         group, sequence, name, data_type = validate_system_parameter(
             group, sequence, name, data_type
         )
@@ -2013,7 +2087,7 @@ def create_app(
         verify_csrf(request, csrf)
         parameter = db.get(SystemParameter, parameter_id)
         if parameter is None:
-            raise HTTPException(status_code=404, detail="Parameter not found")
+            raise HTTPException(status_code=404, detail="No se encontró el parámetro solicitado.")
         db.delete(parameter)
         db.commit()
         return RedirectResponse(
@@ -2046,19 +2120,25 @@ def create_app(
         verify_csrf(request, csrf)
         brand_name = name.strip().upper()
         if not brand_name or len(brand_name) > 100 or not 0 <= order <= 2_147_483_647:
-            raise HTTPException(status_code=422, detail="Brand name or order is invalid")
+            raise HTTPException(
+                status_code=422,
+                detail="El nombre o el orden de la marca no son válidos.",
+            )
         try:
             slug = slugify(brand_name)[:120]
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
         if db.scalar(select(Brand.marca_id).where(Brand.marca_slug == slug)):
-            raise HTTPException(status_code=409, detail="Marca ya existe")
+            raise HTTPException(status_code=409, detail="Ya existe una marca con ese nombre.")
         db.add(Brand(marca_marca=brand_name, marca_slug=slug, marca_orden=order))
         try:
             db.commit()
         except IntegrityError:
             db.rollback()
-            raise HTTPException(status_code=409, detail="Marca ya existe") from None
+            raise HTTPException(
+                status_code=409,
+                detail="Ya existe una marca con ese nombre.",
+            ) from None
         return RedirectResponse("/admin/brands", status_code=status.HTTP_303_SEE_OTHER)
 
     @application.post("/admin/brands/{brand_id}/edit")
@@ -2074,10 +2154,13 @@ def create_app(
         verify_csrf(request, csrf)
         brand = db.get(Brand, brand_id)
         if brand is None:
-            raise HTTPException(status_code=404, detail="Brand not found")
+            raise HTTPException(status_code=404, detail="No se encontró la marca solicitada.")
         brand_name = name.strip().upper()
         if not brand_name or len(brand_name) > 100 or not 0 <= order <= 2_147_483_647:
-            raise HTTPException(status_code=422, detail="Brand name or order is invalid")
+            raise HTTPException(
+                status_code=422,
+                detail="El nombre o el orden de la marca no son válidos.",
+            )
         try:
             slug = (
                 "general"
@@ -2091,7 +2174,7 @@ def create_app(
                 Brand.marca_slug == slug, Brand.marca_id != brand_id
             )
         ):
-            raise HTTPException(status_code=409, detail="Marca ya existe")
+            raise HTTPException(status_code=409, detail="Ya existe una marca con ese nombre.")
         brand.marca_marca = brand_name
         brand.marca_slug = slug
         brand.marca_orden = order
@@ -2099,7 +2182,10 @@ def create_app(
             db.commit()
         except IntegrityError:
             db.rollback()
-            raise HTTPException(status_code=409, detail="Marca ya existe") from None
+            raise HTTPException(
+                status_code=409,
+                detail="Ya existe una marca con ese nombre.",
+            ) from None
         return RedirectResponse("/admin/brands", status_code=status.HTTP_303_SEE_OTHER)
 
     @application.post("/admin/brands/{brand_id}/delete")
@@ -2113,10 +2199,11 @@ def create_app(
         verify_csrf(request, csrf)
         brand = db.get(Brand, brand_id)
         if brand is None:
-            raise HTTPException(status_code=404, detail="Brand not found")
+            raise HTTPException(status_code=404, detail="No se encontró la marca solicitada.")
         if brand.marca_slug == "general":
             raise HTTPException(
-                status_code=409, detail="The legacy General brand cannot be deleted"
+                status_code=409,
+                detail="No se puede eliminar la marca General del sistema.",
             )
         in_product = db.scalar(
             select(ProductBrand.producto_id)
@@ -2129,14 +2216,17 @@ def create_app(
         if in_product is not None or in_orders is not None:
             raise HTTPException(
                 status_code=409,
-                detail="Remove this brand from products and preserve order history before deleting it",
+                detail="Retira esta marca de los productos y conserva el historial de pedidos antes de eliminarla.",
             )
         db.delete(brand)
         try:
             db.commit()
         except IntegrityError:
             db.rollback()
-            raise HTTPException(status_code=409, detail="Brand is still in use") from None
+            raise HTTPException(
+                status_code=409,
+                detail="No se puede eliminar la marca porque sigue en uso.",
+            ) from None
         return RedirectResponse("/admin/brands", status_code=status.HTTP_303_SEE_OTHER)
 
     @application.get("/admin/orders", response_class=HTMLResponse)
@@ -2164,7 +2254,7 @@ def create_app(
             .options(selectinload(Order.items))
         )
         if order is None:
-            raise HTTPException(status_code=404, detail="Order not found")
+            raise HTTPException(status_code=404, detail="No se encontró el pedido solicitado.")
         return templates.TemplateResponse(
             request=request,
             name="admin_order.html",
@@ -2182,7 +2272,7 @@ def create_app(
         current_admin(request, db)
         verify_csrf(request, csrf)
         if new_status not in STATUSES:
-            raise HTTPException(status_code=422, detail="Invalid order status")
+            raise HTTPException(status_code=422, detail="El estado del pedido no es válido.")
         order = db.scalar(
             select(Order)
             .where(Order.orden_id == order_id)
@@ -2190,11 +2280,17 @@ def create_app(
             .with_for_update()
         )
         if order is None:
-            raise HTTPException(status_code=404, detail="Order not found")
+            raise HTTPException(status_code=404, detail="No se encontró el pedido solicitado.")
         if order.orden_status == "cancelled" and new_status != "cancelled":
-            raise HTTPException(status_code=409, detail="Cancelled orders cannot be reopened")
+            raise HTTPException(
+                status_code=409,
+                detail="Los pedidos cancelados no se pueden reabrir.",
+            )
         if order.orden_status == "fulfilled" and new_status != "fulfilled":
-            raise HTTPException(status_code=409, detail="Fulfilled orders cannot be changed")
+            raise HTTPException(
+                status_code=409,
+                detail="Los pedidos entregados no se pueden modificar.",
+            )
         if new_status == "cancelled" and order.orden_status != "cancelled":
             for item in order.items:
                 if item.product_id is None or item.brand_id is None:
@@ -2210,7 +2306,7 @@ def create_app(
                 if option is None:
                     raise HTTPException(
                         status_code=409,
-                        detail="A reserved product brand is no longer available",
+                        detail="Una marca reservada para este pedido ya no está disponible.",
                     )
                 option.proma_existencia += item.quantity
         order.orden_status = new_status
@@ -2239,6 +2335,25 @@ def create_app(
             status_code=error.status_code,
             headers=error.headers,
         )
+
+    @application.exception_handler(RequestValidationError)
+    async def request_validation_error(
+        request: Request, error: RequestValidationError
+    ):
+        error_types = {item["type"] for item in error.errors()}
+        if "missing" in error_types:
+            message = "Completa todos los campos obligatorios."
+        elif error_types & {
+            "int_parsing",
+            "int_type",
+            "float_parsing",
+            "float_type",
+            "decimal_parsing",
+        }:
+            message = "Uno o más campos numéricos no son válidos."
+        else:
+            message = "Revisa los datos ingresados y vuelve a intentarlo."
+        return JSONResponse({"detail": message}, status_code=422)
 
     return application
 

@@ -5,7 +5,13 @@ from urllib.parse import urlparse
 from PIL import Image
 from sqlalchemy import select
 
-from app.main import bolivars, customer_rate_format, money, rate_format
+from app.main import (
+    bolivars,
+    customer_rate_format,
+    money,
+    order_status_label,
+    rate_format,
+)
 from app.models import (
     Brand,
     Category,
@@ -132,6 +138,29 @@ def test_customer_interfaces_show_applied_rate_with_two_decimals(store):
     assert created.status_code == 303
     order_page = client.get(created.headers["location"])
     assert "Tasa aplicada: 884,13 Bs/USD" in order_page.text
+
+
+def test_order_statuses_have_spanish_display_labels():
+    assert {
+        status: order_status_label(status)
+        for status in ("pending", "confirmed", "fulfilled", "cancelled")
+    } == {
+        "pending": "Pendiente",
+        "confirmed": "Confirmado",
+        "fulfilled": "Entregado",
+        "cancelled": "Cancelado",
+    }
+
+
+def test_backend_request_validation_messages_are_in_spanish(store):
+    client, _ = store
+
+    response = client.post("/admin/categories", data={})
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": "Completa todos los campos obligatorios."
+    }
 
 
 def test_admin_can_upload_replace_and_remove_product_image(store, tmp_path):
@@ -789,6 +818,8 @@ def test_order_reserves_and_restores_inventory_per_brand(store):
     assert "$26,50" in tracked_order.text
     assert "Bs. 23.426,00" in tracked_order.text
     assert "884,00 Bs/USD" in tracked_order.text
+    assert "Pendiente" in tracked_order.text
+    assert "Pending" not in tracked_order.text
 
     token = csrf_from(client.get("/admin/login").text)
     login = client.post(

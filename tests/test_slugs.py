@@ -8,5 +8,5 @@ def test_slugify_preserves_base_letters_when_stripping_accents():
 
 
 def test_slugify_rejects_names_without_ascii_letters_or_numbers():
-    with pytest.raises(ValueError, match="letters or numbers"):
+    with pytest.raises(ValueError, match="letras o números"):
         slugify("日本語")

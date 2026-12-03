@@ -14,7 +14,7 @@ password_hasher = PasswordHash.recommended()
 
 def hash_password(password: str) -> str:
     if len(password) < 14:
-        raise ValueError("Admin passwords must contain at least 14 characters")
+        raise ValueError("La contraseña debe tener al menos 14 caracteres.")
     return password_hasher.hash(password)
 
 
@@ -43,7 +43,10 @@ def csrf_token(request: Request) -> str:
 def verify_csrf(request: Request, token: str) -> None:
     expected = request.session.get("csrf_token")
     if not isinstance(expected, str) or not hmac.compare_digest(expected, token):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid form token")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El token del formulario no es válido. Recarga la página e inténtalo de nuevo.",
+        )
 
 
 def current_admin(request: Request, db: Session) -> AdminUser:

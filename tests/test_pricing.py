@@ -45,9 +45,9 @@ def test_missing_wholesale_price_is_not_sellable():
     option = make_product_brand()
     option.proma_precio_mayor = None
 
-    with pytest.raises(ValueError, match="wholesale price is not configured"):
+    with pytest.raises(ValueError, match="precio mayorista configurado"):
         unit_price(option, 1, Decimal("1.00"))
-    with pytest.raises(ValueError, match="wholesale price is not configured"):
+    with pytest.raises(ValueError, match="precio mayorista configurado"):
         wholesale_cart_total([(option, 1)], Decimal("1.00"))
 
 
@@ -70,5 +70,5 @@ def test_zero_wholesale_price_has_no_calculable_gain_percentage():
 
 @pytest.mark.parametrize("quantity", [0, -1])
 def test_invalid_quantities_are_rejected(quantity):
-    with pytest.raises(ValueError, match="positive"):
+    with pytest.raises(ValueError, match="mayor que cero"):
         unit_price(make_product_brand(), quantity, Decimal("1.00"))

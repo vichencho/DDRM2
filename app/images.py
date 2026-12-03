@@ -59,5 +59,5 @@ def store_image(media_root: str | Path, content: bytes) -> str:
 
 def delete_image(media_root: str | Path, image_key: str) -> None:
     if not IMAGE_KEY_PATTERN.fullmatch(image_key):
-        raise ValueError("Invalid product image key")
+        raise ValueError("La clave de imagen del producto no es válida.")
     (Path(media_root) / image_key).unlink(missing_ok=True)
