@@ -81,14 +81,27 @@ async function saveCartQuantity(form, quantity) {
     }
     const wholesaleStatus = document.querySelector("[data-wholesale-status]");
     if (wholesaleStatus) {
+      const wholesaleStatusMessage = wholesaleStatus.querySelector(
+        "[data-wholesale-status-message]",
+      );
       if (!result.wholesale_minimum_configured) {
-        wholesaleStatus.textContent =
+        wholesaleStatus.classList.remove(
+          "minimum-status",
+          "minimum-status-reached",
+          "minimum-status-pending",
+        );
+        wholesaleStatus.classList.add("form-error");
+        wholesaleStatusMessage.textContent =
           "No se puede confirmar el pedido: falta configurar el monto mínimo mayorista.";
       } else if (result.can_checkout) {
-        wholesaleStatus.textContent =
+        wholesaleStatus.classList.remove("form-error", "minimum-status-pending");
+        wholesaleStatus.classList.add("minimum-status", "minimum-status-reached");
+        wholesaleStatusMessage.textContent =
           `El monto mínimo de $${result.wholesale_minimum_usd} USD está alcanzado; puedes continuar.`;
       } else {
-        wholesaleStatus.textContent =
+        wholesaleStatus.classList.remove("form-error", "minimum-status-reached");
+        wholesaleStatus.classList.add("minimum-status", "minimum-status-pending");
+        wholesaleStatusMessage.textContent =
           `Faltan $${result.minimum_gap_usd} USD (Bs. ${result.minimum_gap_ves}) para alcanzar el mínimo mayorista.`;
       }
     }

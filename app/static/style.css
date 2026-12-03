@@ -150,6 +150,9 @@ textarea { resize: vertical; }
 .order-summary, .form-card { padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 .order-summary { display: grid; gap: 15px; }
 .order-summary > p:not(.eyebrow) { margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.55; }
+.order-summary > .minimum-status { padding: 12px; border-radius: 9px; font-weight: 700; }
+.order-summary > p.minimum-status-reached { background: #e6f2e5; color: #315b35; }
+.order-summary > p.minimum-status-pending { background: #fff0dc; color: #80551c; }
 .cart-summary-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cart-summary-actions .text-link { margin: 0; }
 .cart-summary-actions form { margin: 0; }

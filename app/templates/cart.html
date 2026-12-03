@@ -45,9 +45,9 @@
         <div class="summary-total"><span>Total estimado</span><strong><span data-cart-total-usd>${{ money(total) }}</span> / <span data-cart-total-ves>Bs. {{ bolivars(total, ves_rate) }}</span></strong></div>
         {% if wholesale_minimum_amount is not none %}
           <p>El pedido mínimo al mayor es ${{ money(wholesale_minimum_amount) }} USD (Bs. {{ bolivars(wholesale_minimum_amount, ves_rate) }}). Total mayorista: $<span data-wholesale-candidate-usd>{{ money(candidate_wholesale_total) }}</span> / Bs. <span data-wholesale-candidate-ves>{{ bolivars(candidate_wholesale_total, ves_rate) }}</span>.</p>
-          <p class="wholesale-hint" data-wholesale-status role="status">{% if can_checkout %}El monto mínimo está alcanzado; puedes continuar.{% else %}Faltan ${{ money(wholesale_minimum_amount - candidate_wholesale_total) }} USD (Bs. {{ bolivars(wholesale_minimum_amount - candidate_wholesale_total, ves_rate) }}) para alcanzar el mínimo.{% endif %}</p>
+          <p class="minimum-status {% if can_checkout %}minimum-status-reached{% else %}minimum-status-pending{% endif %}" data-wholesale-status role="status"><strong data-wholesale-status-message>{% if can_checkout %}El monto mínimo está alcanzado; puedes continuar.{% else %}Faltan ${{ money(wholesale_minimum_amount - candidate_wholesale_total) }} USD (Bs. {{ bolivars(wholesale_minimum_amount - candidate_wholesale_total, ves_rate) }}) para alcanzar el mínimo.{% endif %}</strong></p>
         {% else %}
-          <p class="form-error" data-wholesale-status role="alert">No se puede confirmar el pedido: falta configurar el monto mínimo mayorista.</p>
+          <p class="form-error" data-wholesale-status role="alert"><strong data-wholesale-status-message>No se puede confirmar el pedido: falta configurar el monto mínimo mayorista.</strong></p>
         {% endif %}
         <p>Tasa vigente: {{ customer_rate_format(ves_rate) }} Bs/USD. El pedido conservará la tasa aplicada al confirmarlo.</p>
         <p>El envío y cualquier ajuste se confirman antes de procesar el pedido.</p>
@@ -69,5 +69,5 @@
       <a class="button button-primary" href="/">Ir al catálogo</a>
     </div>
   {% endif %}
-  {% if lines %}<script src="/static/cart.js?v=20261202-wholesale-only" defer></script>{% endif %}
+  {% if lines %}<script src="/static/cart.js?v=20261203-cart-minimum-status" defer></script>{% endif %}
 {% endblock %}

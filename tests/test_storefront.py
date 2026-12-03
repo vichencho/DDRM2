@@ -1009,7 +1009,11 @@ def test_cart_uses_server_side_wholesale_pricing_and_requires_csrf(store):
     cart = client.get("/cart")
     assert "$43,50" in cart.text
     assert "Mayor: $7,25" in cart.text
-    assert "El monto mínimo está alcanzado" in cart.text
+    assert (
+        '<p class="minimum-status minimum-status-reached" data-wholesale-status role="status">'
+        "<strong data-wholesale-status-message>El monto mínimo está alcanzado"
+        in cart.text
+    )
 
 
 def test_storefront_and_order_use_prices_adjusted_by_parallel_to_bcv(store):
@@ -1115,6 +1119,12 @@ def test_wholesale_price_is_always_used_and_minimum_blocks_checkout(store):
         for line in below_wholesale_total.json()["lines"]
     )
     assert below_wholesale_total.json()["can_checkout"] is False
+    below_minimum_cart = client.get("/cart")
+    assert (
+        '<p class="minimum-status minimum-status-pending" data-wholesale-status role="status">'
+        "<strong data-wholesale-status-message>Faltan $0,75 USD"
+        in below_minimum_cart.text
+    )
     assert client.get("/checkout", follow_redirects=False).status_code == 303
     rejected = client.post(
         "/orders",
@@ -1140,6 +1150,8 @@ def test_wholesale_price_is_always_used_and_minimum_blocks_checkout(store):
     assert at_threshold.json()["candidate_wholesale_total_usd"] == "15,25"
     assert len(at_threshold.json()["lines"]) == 2
     assert at_threshold.json()["can_checkout"] is True
+    at_threshold_cart = client.get("/cart")
+    assert "minimum-status-reached" in at_threshold_cart.text
     assert all(line["wholesale_applied"] for line in at_threshold.json()["lines"])
     assert client.get("/checkout").status_code == 200
 
