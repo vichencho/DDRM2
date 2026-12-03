@@ -17,7 +17,7 @@
       </div>
     {% endfor %}
     <div class="summary-total"><span>Total</span><strong>${{ money(order.orden_total) }} / Bs. {{ bolivars(order.orden_total, order.orden_exchange_rate) }}</strong></div>
-    <p>Tasa aplicada: {{ rate_format(order.orden_exchange_rate) }} Bs/USD</p>
+    <p>Tasa aplicada: {{ customer_rate_format(order.orden_exchange_rate) }} Bs/USD</p>
     <p>Entrega: {% if order.orden_delivery_method == "pickup" %}retiro{% else %}envío{% endif %}</p>
     {% if whatsapp_url %}
       <a class="button button-primary" href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>

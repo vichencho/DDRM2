@@ -223,6 +223,13 @@ def rate_format(value: Decimal) -> str:
     return formatted.translate(str.maketrans({",": ".", ".": ","}))
 
 
+def customer_rate_format(value: Decimal) -> str:
+    rounded = Decimal(value).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    return money(rounded)
+
+
 def current_exchange_rate(db: Session) -> Decimal:
     rate = db.get(ExchangeRate, 1)
     if rate is None:
@@ -284,6 +291,7 @@ def base_context(request: Request, settings: Settings, **values: object) -> dict
         "money": money,
         "bolivars": bolivars,
         "rate_format": rate_format,
+        "customer_rate_format": customer_rate_format,
         **values,
     }
 
@@ -995,7 +1003,7 @@ def create_app(
             f"Hola, quiero consultar el pedido {order.orden_reference}. "
             f"Total: ${money(order.orden_total)} / "
             f"Bs. {bolivars(order.orden_total, order.orden_exchange_rate)} "
-            f"(tasa: {rate_format(order.orden_exchange_rate)} Bs/USD)."
+            f"(tasa: {customer_rate_format(order.orden_exchange_rate)} Bs/USD)."
         )
         return templates.TemplateResponse(
             request=request,

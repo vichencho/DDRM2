@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 from PIL import Image
 from sqlalchemy import select
 
-from app.main import bolivars, money, rate_format
+from app.main import bolivars, customer_rate_format, money, rate_format
 from app.models import (
     Brand,
     Category,
@@ -87,6 +87,51 @@ def test_currency_format_uses_venezuelan_separators_and_prefixes():
     assert money(amount) == "1.234,56"
     assert bolivars(amount, Decimal("884.000000")) == "1.091.351,04"
     assert rate_format(Decimal("1234.123456")) == "1.234,123456"
+    assert customer_rate_format(Decimal("884.125000")) == "884,13"
+    assert customer_rate_format(Decimal("884.124999")) == "884,12"
+
+
+def test_customer_interfaces_show_applied_rate_with_two_decimals(store):
+    client, sessions = store
+    configure_wholesale_minimum(sessions, Decimal("10.00"))
+    with sessions() as db:
+        rate = db.get(ExchangeRate, 1)
+        assert rate is not None
+        rate.tasa_usd_ves = Decimal("884.125000")
+        db.commit()
+
+    product_detail = client.get("/products/filtro-de-muestra")
+    added = client.post(
+        "/cart/items/filtro-de-muestra",
+        data={
+            "csrf": csrf_from(product_detail.text),
+            "brand_id": 1,
+            "quantity": 2,
+        },
+        follow_redirects=False,
+    )
+    assert added.status_code == 303
+
+    cart_page = client.get("/cart")
+    assert "Tasa vigente: 884,13 Bs/USD" in cart_page.text
+    checkout = client.get("/checkout")
+    assert "Tasa aplicada al crear el pedido: 884,13 Bs/USD." in checkout.text
+
+    created = client.post(
+        "/orders",
+        data={
+            "csrf": csrf_from(checkout.text),
+            "customer_name": "Cliente de prueba",
+            "customer_phone": "+584120000001",
+            "delivery_method": "pickup",
+            "delivery_address": "",
+            "customer_notes": "",
+        },
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+    order_page = client.get(created.headers["location"])
+    assert "Tasa aplicada: 884,13 Bs/USD" in order_page.text
 
 
 def test_admin_can_upload_replace_and_remove_product_image(store, tmp_path):
@@ -743,7 +788,7 @@ def test_order_reserves_and_restores_inventory_per_brand(store):
     tracked_order = client.get(order_url)
     assert "$26,50" in tracked_order.text
     assert "Bs. 23.426,00" in tracked_order.text
-    assert "884,000000 Bs/USD" in tracked_order.text
+    assert "884,00 Bs/USD" in tracked_order.text
 
     token = csrf_from(client.get("/admin/login").text)
     login = client.post(

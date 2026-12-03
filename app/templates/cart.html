@@ -49,7 +49,7 @@
         {% else %}
           <p class="form-error" data-wholesale-status role="alert">No se puede confirmar el pedido: falta configurar el monto mínimo mayorista.</p>
         {% endif %}
-        <p>Tasa vigente: {{ rate_format(ves_rate) }} Bs/USD. El pedido conservará la tasa aplicada al confirmarlo.</p>
+        <p>Tasa vigente: {{ customer_rate_format(ves_rate) }} Bs/USD. El pedido conservará la tasa aplicada al confirmarlo.</p>
         <p>El envío y cualquier ajuste se confirman antes de procesar el pedido.</p>
         <button class="button button-primary button-wide" type="button" data-checkout-button {% if not can_checkout %}disabled{% endif %}>Continuar</button>
         <div class="cart-summary-actions">

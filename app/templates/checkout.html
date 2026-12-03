@@ -33,7 +33,7 @@
       {% if wholesale_minimum_amount is not none %}
         <p>El pedido cumple el mínimo mayorista de ${{ money(wholesale_minimum_amount) }} USD (Bs. {{ bolivars(wholesale_minimum_amount, ves_rate) }}).</p>
       {% endif %}
-      <p>Tasa aplicada al crear el pedido: {{ rate_format(ves_rate) }} Bs/USD.</p>
+      <p>Tasa aplicada al crear el pedido: {{ customer_rate_format(ves_rate) }} Bs/USD.</p>
       <p>No se realizará ningún cobro en línea en esta etapa.</p>
     </aside>
   </div>
