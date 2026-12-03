@@ -28,3 +28,11 @@ FUNCIONALIDADES PRINCIPALES
 2) Provedor/Traslado a tiendas Dos Ruedas
 
 3) Servicio API para ventas remotas(tiendas Dos Ruedas)
+
+
+DOMINIOS CANDIDATOS
+===================
+ddrmargarita.com                está disponible.
+ddrmgta.com                     está disponible.
+distibuidoradosruedas.com       está disponible.
+distibuidoradosruedasmgta.com   está disponible.
