@@ -36,8 +36,10 @@ Los datos de prueba son genéricos y se agregan sin duplicarlos:
 docker compose exec app python -m app.cli seed-demo
 ```
 
-Para agregar 100 productos sintéticos de repuestos y accesorios al catálogo
-local de pruebas (el comando es idempotente y no funciona en producción):
+Para agregar 100 productos sintéticos de repuestos y accesorios para
+motocicletas al catálogo local de pruebas. Incluye referencias a modelos como
+Honda CG 125, Yamaha YBR 125, Suzuki GN 125 y Bera BR 150. El comando es
+idempotente y no funciona en producción:
 
 ```sh
 docker compose exec app python -m app.cli seed-test-products

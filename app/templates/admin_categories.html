@@ -9,7 +9,7 @@
   <form class="form-card inline-form" action="/admin/categories" method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label for="category-name">Nueva categoría</label>
-    <input id="category-name" name="name" maxlength="100" required>
+    <input id="category-name" class="uppercase-name" name="name" maxlength="100" autocapitalize="characters" required>
     <button class="button button-primary" type="submit">Crear</button>
   </form>
   <div class="category-admin-list">
@@ -19,7 +19,7 @@
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <div class="category-admin-field">
             <label for="category-name-{{ category.categoria_id }}">Nombre</label>
-            <input id="category-name-{{ category.categoria_id }}" name="name" maxlength="100" value="{{ category.categoria_categoria }}" required>
+            <input id="category-name-{{ category.categoria_id }}" class="uppercase-name" name="name" maxlength="100" value="{{ category.categoria_categoria }}" autocapitalize="characters" required>
           </div>
           <div class="category-admin-field">
             <label for="category-order-{{ category.categoria_id }}">Orden</label>

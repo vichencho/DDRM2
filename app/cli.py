@@ -4,12 +4,34 @@ import sys
 from decimal import Decimal
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import make_engine, make_session_factory
 from app.models import AdminUser, Brand, Category, Product, ProductBrand
 from app.security import hash_password
 from app.slugs import slugify
+
+
+def _get_or_create_category(
+    db: Session, name: str, order: int
+) -> Category:
+    category_name = name.strip().upper()
+    slug = slugify(category_name)
+    category = db.scalar(
+        select(Category).where(Category.categoria_slug == slug)
+    )
+    if category is None:
+        category = Category(
+            categoria_categoria=category_name,
+            categoria_slug=slug,
+            categoria_orden=order,
+        )
+        db.add(category)
+        db.flush()
+    else:
+        category.categoria_categoria = category_name
+    return category
 
 
 def seed_test_products() -> None:
@@ -19,16 +41,16 @@ def seed_test_products() -> None:
     engine = make_engine(settings.database_url)
     sessions = make_session_factory(engine)
     part_families = (
-        ("Filtro de aire", "Mantenimiento"),
-        ("Filtro de aceite", "Mantenimiento"),
-        ("Bujía estándar", "Mantenimiento"),
-        ("Kit de transmisión", "Mantenimiento"),
-        ("Pastillas de freno delanteras", "Seguridad"),
-        ("Zapatas de freno traseras", "Seguridad"),
-        ("Cable de acelerador", "Accesorios"),
-        ("Manigueta de embrague", "Accesorios"),
-        ("Espejo retrovisor", "Accesorios"),
-        ("Cámara para neumático", "Accesorios"),
+        ("Filtro de aire", "Mantenimiento de motocicletas"),
+        ("Filtro de aceite", "Mantenimiento de motocicletas"),
+        ("Bujía estándar", "Mantenimiento de motocicletas"),
+        ("Kit de transmisión", "Mantenimiento de motocicletas"),
+        ("Pastillas de freno delanteras", "Seguridad para motocicletas"),
+        ("Zapatas de freno traseras", "Seguridad para motocicletas"),
+        ("Cable de acelerador", "Accesorios para motocicletas"),
+        ("Manigueta de embrague", "Accesorios para motocicletas"),
+        ("Espejo retrovisor", "Accesorios para motocicletas"),
+        ("Cámara para neumático", "Accesorios para motocicletas"),
     )
     vehicle_families = (
         "Honda CG 125",
@@ -40,7 +62,7 @@ def seed_test_products() -> None:
         "Bajaj Boxer 150",
         "TVS Apache 160",
         "Keeway Horse 150",
-        "Universal",
+        "Bera BR 150",
     )
     inserted = 0
     with sessions() as db:
@@ -57,20 +79,11 @@ def seed_test_products() -> None:
             db.flush()
             brands = [brand]
 
-        categories: dict[str, Category] = {}
-        for category_name in dict.fromkeys(category for _, category in part_families):
-            category = db.scalar(
-                select(Category).where(Category.categoria_categoria == category_name)
-            )
-            if category is None:
-                category = Category(
-                    categoria_categoria=category_name,
-                    categoria_slug=slugify(category_name),
-                    categoria_orden=len(categories),
-                )
-                db.add(category)
-                db.flush()
-            categories[category_name] = category
+        category_names = dict.fromkeys(category for _, category in part_families)
+        categories = {
+            name: _get_or_create_category(db, name, index)
+            for index, name in enumerate(category_names)
+        }
 
         for part_index, (part_name, category_name) in enumerate(part_families):
             for vehicle_index, vehicle_name in enumerate(vehicle_families):
@@ -106,9 +119,10 @@ def seed_test_products() -> None:
                         producto_producto=name,
                         producto_slug=slug,
                         producto_descripcion=(
-                            f"Producto sintético de prueba: {part_name.lower()} "
-                            f"para {vehicle_name}. La aplicación permite validar "
-                            "búsqueda, filtros, marcas, precios e inventario."
+                            "Producto sintético de prueba para el catálogo de "
+                            f"motocicletas: {part_name.lower()}; referencia de "
+                            f"vehículo: {vehicle_name}. Permite validar búsqueda, "
+                            "filtros, marcas, precios e inventario."
                         ),
                         producto_activo=True,
                         categories=[categories[category_name]],
@@ -194,18 +208,9 @@ def seed_demo() -> None:
         categories: dict[str, Category] = {}
         for index, item in enumerate(examples):
             category_name = str(item["category"])
-            category = db.scalar(
-                select(Category).where(Category.categoria_categoria == category_name)
+            categories[category_name] = _get_or_create_category(
+                db, category_name, index
             )
-            if category is None:
-                category = Category(
-                    categoria_categoria=category_name,
-                    categoria_slug=slugify(category_name),
-                    categoria_orden=index,
-                )
-                db.add(category)
-                db.flush()
-            categories[category_name] = category
             slug = slugify(str(item["name"]))
             product = db.scalar(select(Product).where(Product.producto_slug == slug))
             if product is None:

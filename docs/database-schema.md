@@ -38,8 +38,8 @@ Categorías disponibles para clasificar productos.
 | Columna | Tipo PostgreSQL | Nulo | Claves / restricciones | Descripción |
 |---|---|---:|---|---|
 | `categoria_id` | `INTEGER` | No | PK | Identificador autogenerado. |
-| `categoria_categoria` | `VARCHAR(100)` | No | UNIQUE | Nombre de la categoría. |
-| `categoria_slug` | `VARCHAR(120)` | No | UNIQUE; índice único `ix_drr_tcategoria_categoria_slug` | Identificador legible para URL. |
+| `categoria_categoria` | `VARCHAR(100)` | No | UNIQUE | Nombre de la categoría, normalizado a mayúsculas al crear o editar. |
+| `categoria_slug` | `VARCHAR(120)` | No | UNIQUE; índice único `ix_drr_tcategoria_categoria_slug` | Identificador legible para URL, normalizado a minúsculas. |
 | `categoria_orden` | `INTEGER` | No | — | Orden de presentación; la aplicación usa `0` como valor inicial. |
 
 En el código Python se usan los atributos `Category.categoria_id`,

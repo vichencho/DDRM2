@@ -1749,7 +1749,7 @@ def test_admin_can_edit_and_delete_unused_categories(store):
     with sessions() as db:
         category = db.get(Category, category_id)
         assert category is not None
-        assert category.categoria_categoria == "Repuestos"
+        assert category.categoria_categoria == "REPUESTOS"
         assert category.categoria_slug == "repuestos"
         assert category.categoria_orden == 3
 
@@ -1778,6 +1778,7 @@ def test_admin_can_edit_and_delete_unused_categories(store):
             select(Category).where(Category.categoria_slug == "sin-uso")
         )
         assert unused is not None
+        assert unused.categoria_categoria == "SIN USO"
         unused_id = unused.categoria_id
 
     unused_page = client.get("/admin/categories")

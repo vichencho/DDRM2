@@ -1782,7 +1782,7 @@ def create_app(
     ):
         current_admin(request, db)
         verify_csrf(request, csrf)
-        category_name = name.strip()
+        category_name = name.strip().upper()
         if not category_name or len(category_name) > 100:
             raise HTTPException(
                 status_code=422,
@@ -1823,7 +1823,7 @@ def create_app(
         category = db.get(Category, category_id)
         if category is None:
             raise HTTPException(status_code=404, detail="No se encontró la categoría solicitada.")
-        category_name = name.strip()
+        category_name = name.strip().upper()
         if (
             not category_name
             or len(category_name) > 100
