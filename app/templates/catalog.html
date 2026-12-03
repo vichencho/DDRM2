@@ -24,7 +24,7 @@
       <form class="search-form" action="/" method="get">
         {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category.categoria_slug }}">{% endif %}
         <label class="sr-only" for="catalog-search">Buscar productos</label>
-        <input id="catalog-search" name="q" type="search" maxlength="100" value="{{ query }}" placeholder="Buscar repuestos" autocomplete="off" aria-describedby="catalog-search-status">
+        <input id="catalog-search" autofocus name="q" type="search" maxlength="100" value="{{ query }}" placeholder="Buscar repuestos" autocomplete="off" aria-describedby="catalog-search-status">
         <button class="button button-dark" type="submit">Buscar</button>
       </form>
     </div>

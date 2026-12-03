@@ -51,6 +51,7 @@ def test_catalog_search_and_category_filter(store):
     short_query = client.get("/?q=zz")
     assert short_query.status_code == 200
     assert "filtro de muestra" in short_query.text.lower()
+    assert 'id="catalog-search" autofocus' in short_query.text
 
     response = client.get("/?q=Filtro&category=mantenimiento")
 
